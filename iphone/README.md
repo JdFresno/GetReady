@@ -1,4 +1,4 @@
-# GetReady iPhone (PWA) v1.0.1
+# GetReady iPhone (PWA) v1.0.2
 
 Versión iPhone instalable desde Safari («Añadir a pantalla de inicio»),
 equivalente a GetReady Android móvil 2.0: menú Cardio/Circuito/Metrónomo/Yoga,

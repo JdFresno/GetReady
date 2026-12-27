@@ -1,7 +1,7 @@
 'use strict';
-/* GetReady iPhone PWA v1.0.1 — port web del modelo Android 2.0.
+/* GetReady iPhone PWA v1.0.2 — port web del modelo Android 2.0.
    Sin dependencias. Datos locales en este iPhone/navegador. */
-const VERSION='1.0.1';
+const VERSION='1.0.2';
 const D=window.GETREADY_DATA, POSES=window.GETREADY_POSES||{}, GUIDES=window.GETREADY_GUIDES||{};
 const STORE_KEY='getready-iphone-v1';
 const $=s=>document.querySelector(s);
@@ -348,7 +348,7 @@ function renderEditor(){
        <canvas data-figure="${figureIdForName(seg.exercise)}" data-color="${KIND_COLOR[kindForName(seg.exercise)]}" data-t="0.3"></canvas>
        <button class="grow" data-seg="${z.key}:${i}" style="text-align:left">
          <div class="title">${esc(seg.exercise)}</div><div class="val">${esc(segLabel(seg,w))}</div></button>
-       ${(isYogaPose(seg.exercise)||seg.set)?`<button class="icon-btn small" data-guide="${esc(seg.set?seg.exercise:seg.exercise)}" aria-label="Guía">ⓘ</button>`:''}
+       ${(isYogaPose(seg.exercise)||seg.set)?`<button class="icon-btn small" data-guide="${esc(seg.set?seg.exercise:seg.exercise)}" aria-label="Guía">i</button>`:''}
        <button class="icon-btn small" data-up="${z.key}:${i}" aria-label="Subir">↑</button>
        <button class="icon-btn small" data-down="${z.key}:${i}" aria-label="Bajar">↓</button>
        <button class="icon-btn small" data-del="${z.key}:${i}" aria-label="Quitar">✕</button>
@@ -458,7 +458,7 @@ function openSegmentEditor(zone,index){
      <div class="field"><label>Ritmo (s/movimiento)</label><select id="s-rhythm">
        ${[3,4,6,8].map(r=>`<option value="${r}" ${r===(seg.setRhythm||set.defaultRhythmSec)?'selected':''}>${r} · ${{3:'Dinámico',4:'Fluido',6:'Suave',8:'Muy suave'}[r]}</option>`).join('')}
      </select></div></div>
-     <button class="secondary" id="s-guide">ⓘ Guía de la secuencia</button>`
+     <button class="secondary" id="s-guide">i Guía de la secuencia</button>`
    :`<div class="field"><label>Modo</label><select id="s-mode">
        <option value="1" ${mode===1?'selected':''}>Tiempo</option>
        ${canDistance?`<option value="2" ${mode===2?'selected':''}>Distancia GPS</option>`:''}
@@ -466,7 +466,7 @@ function openSegmentEditor(zone,index){
        ${isYogaPose(seg.exercise)?`<option value="4" ${mode===4?'selected':''}>Postura de yoga</option>`:''}
      </select></div>
      <div id="s-fields"></div>
-     ${isYogaPose(seg.exercise)?'<button class="secondary" id="s-guide">ⓘ Guía de entrada</button>':''}`}
+     ${isYogaPose(seg.exercise)?'<button class="secondary" id="s-guide">i Guía de entrada</button>':''}`}
    <div class="field"><label>Mover a zona</label><select id="s-zone">
      ${ZONES.map(z=>`<option value="${z.key}" ${z.key===zone?'selected':''}>${z.name}</option>`).join('')}</select></div>
    <button class="primary" id="s-save" style="background:${D.SECTIONS[w.section].color}">GUARDAR BLOQUE</button>`);
@@ -509,7 +509,7 @@ function openGuide(name){
   if(!guide){toast('Sin guía para '+name+'.');return;}
   const wasRunning=session&&!session.paused;
   if(wasRunning)pauseSession(true);
-  openModal(`<div class="close-row"><h3>ⓘ ${esc(guide.title)}</h3><button class="icon-btn small" data-close>✕</button></div>
+  openModal(`<div class="close-row"><h3>i ${esc(guide.title)}</h3><button class="icon-btn small" data-close>✕</button></div>
    ${wasRunning?'<p class="muted small">La sesión está en pausa mientras lees la guía.</p>':''}
    <canvas id="guide-figure" style="width:150px;height:150px;display:block;margin:2px auto"></canvas>
    <ol class="guide-steps">${guide.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>
@@ -586,7 +586,7 @@ function renderSession(){
   const phaseName=['INICIO','PRINCIPAL','FINAL'][s.phase];
   $('#app').innerHTML=`<div class="session">
    <div class="topbar"><h2 style="text-align:left">${esc(w.name)}</h2>
-   ${(isYogaPose(s.exercise)||s.setId)?`<button class="icon-btn" id="s-guide" aria-label="Guía">ⓘ</button>`:''}</div>
+   ${(isYogaPose(s.exercise)||s.setId)?`<button class="icon-btn" id="s-guide" aria-label="Guía">i</button>`:''}</div>
    <div style="font-weight:900;color:${sec.color};letter-spacing:.05em">${phaseName}${s.phase===1&&s.seriesTotal>1?' · SERIE '+s.series+' DE '+s.seriesTotal:''}</div>
    <div class="phase-pills">${['INICIO','PRINCIPAL','FINAL'].map((p,i)=>
      `<span class="pill ${i===s.phase?'active':''}" style="${i===s.phase?'background:'+sec.color:''}">${p}</span>`).join('')}</div>
