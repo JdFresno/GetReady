@@ -1,8 +1,10 @@
 # GetReady Garmin
 
-App Connect IQ para Garmin Venu 2 y Venu 2S.
+App Connect IQ para Garmin Venu 2 y Venu 2S, con app compañera Android separada de la de Galaxy Watch.
 
-- Descarga: https://github.com/JdFresno/GetReady/releases/tag/garmin-v1.0
+- Reloj v1.1: https://github.com/JdFresno/GetReady/releases/tag/garmin-v1.1
+- Android Garmin v1.0: https://github.com/JdFresno/GetReady/releases/tag/garmin-android-v1.0
 - Manual: manual-getready-garmin.pdf en este directorio.
-- Instalación: copiar el .prg en GARMIN/Apps por USB.
-- Sin voz (Venu 2 sin altavoz): avisos por vibración. Sin sincronización con Android/iPhone.
+- Instalación reloj: copiar el .prg en GARMIN/Apps por USB.
+- Sincronización: favoritos y borrados vía Garmin Connect Mobile, con GetReady abierta en el reloj.
+- Sin voz (Venu 2 sin altavoz): avisos por vibración.
