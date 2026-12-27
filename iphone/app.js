@@ -771,6 +771,7 @@ function renderSettings(){
      iOS puede pausar la voz y el temporizador: GetReady se pausa y sigue donde estaba al volver.
      La voz puede no bajar la música de Spotify. El GPS solo funciona con permiso y la app visible.
      Los datos viven en este iPhone; no se sincronizan solos con Android ni con el reloj.</p></div>
+   <a class="secondary" href="manual-getready-iphone.pdf" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Manual de GetReady iPhone (PDF)</a>
    <button class="secondary" id="export">Exportar copia (JSON)</button>
    <button class="secondary" id="import">Importar copia (JSON)</button>
    <input type="file" id="import-file" accept="application/json,.json" hidden>

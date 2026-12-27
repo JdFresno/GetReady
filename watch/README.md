@@ -6,3 +6,5 @@ https://github.com/JdFresno/GetReady/releases
 
 Instalación por adb Wi-Fi con el serial del reloj:
 `adb -s <serial> install -r getready-reloj-vX.Y.apk`
+
+Manual: `manual-getready-reloj.pdf` en este directorio.

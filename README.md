@@ -18,3 +18,7 @@ movilidad para surf, con editor Inicio / Principal / Final.
 
 Los APK no van en la raíz del sitio: la raíz es la portada y `iphone/` es
 la PWA. Cada instalable tiene su sitio y su versión.
+
+Cada directorio lleva su manual PDF: `iphone/manual-getready-iphone.pdf`,
+`android/manual-getready-android.pdf` y `watch/manual-getready-reloj.pdf`.
+El manual iPhone también se enlaza desde la portada y desde Ajustes de la app.
