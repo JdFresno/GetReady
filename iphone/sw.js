@@ -1,5 +1,5 @@
-// GetReady iPhone PWA v1.0.2 — caché offline de la propia app.
-const CACHE = 'getready-iphone-v1.0.2';
+// GetReady iPhone PWA v1.0.3 — caché offline de la propia app.
+const CACHE = 'getready-iphone-v1.0.3';
 const ASSETS = ['./','./index.html','./styles.css','./data.js','./poses.js','./guides.js','./app.js',
   './manifest.webmanifest','./icons/apple-touch-icon.png','./icons/icon-192.png',
   './icons/icon-512.png','./icons/icon-maskable-512.png'];

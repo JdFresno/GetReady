@@ -1,7 +1,7 @@
 'use strict';
-/* GetReady iPhone PWA v1.0.2 — port web del modelo Android 2.0.
+/* GetReady iPhone PWA v1.0.3 — port web del modelo Android 2.1.
    Sin dependencias. Datos locales en este iPhone/navegador. */
-const VERSION='1.0.2';
+const VERSION='1.0.3';
 const D=window.GETREADY_DATA, POSES=window.GETREADY_POSES||{}, GUIDES=window.GETREADY_GUIDES||{};
 const STORE_KEY='getready-iphone-v1';
 const $=s=>document.querySelector(s);
@@ -213,7 +213,7 @@ function drawFigure(canvas,figureId,t,color){
     for(let i=0;i<3;i++){ctx.beginPath();const yy=m+(0.56+i*0.10)*H;
       for(let s=0;s<=40;s++){const x=m+W*s/40,y=yy+size*0.012*Math.sin(s/3.2+i);s?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.stroke();}}
   else{
-    if(!(Array.isArray(scene)&&scene[0]==='barra-alta'))line(m+4,groundY,m+W-4,groundY,'#464b55',Math.max(2,size*0.016));
+    if(!(Array.isArray(scene)&&['barra-alta','tabla'].includes(scene[0])))line(m+4,groundY,m+W-4,groundY,'#464b55',Math.max(2,size*0.016));
     if(scene==='barra-alta'||figureId==='dominadas')line(m+0.18*W,m+0.10*H,m+0.82*W,m+0.10*H,grey,Math.max(3,size*0.025));
     if(Array.isArray(scene)){
       const acc=scene[0];
@@ -232,6 +232,19 @@ function drawFigure(canvas,figureId,t,color){
       if(acc==='mancuernas'){dumbbell('haL');dumbbell('haR');}
       if(acc==='barra'){const [hx,hy]=pt('haL');line(hx-0.30*W,hy,hx+0.30*W,hy,grey,size*0.022);
         ctx.fillStyle=grey;for(const dx of[-0.30*W,0.30*W])ctx.fillRect(hx+dx-size*0.025,hy-size*0.09,size*0.05,size*0.18);}
+      if(acc==='pared'){const wx=m+0.14*W;line(wx,m+0.10*H,wx,groundY,grey,size*0.028);
+        for(const fy of[0.20,0.38,0.56,0.74])line(wx-0.07*W,m+(fy+0.06)*H,wx,m+fy*H,grey,size*0.018);}
+      if(acc==='tabla'){ctx.strokeStyle=grey;ctx.lineWidth=Math.max(2,size*0.02);ctx.beginPath();
+        ctx.ellipse(m+0.50*W,m+0.929*H,0.45*W,0.029*H,0,0,Math.PI*2);ctx.stroke();}
+      if(acc==='mochila'||acc==='mochila-ambas'){let hx,hy;
+        if(acc==='mochila')[hx,hy]=pt(scene[1]||'haL');
+        else{const a=pt('haL'),b=pt('haR');hx=(a[0]+b[0])/2;hy=(a[1]+b[1])/2;}
+        ctx.fillStyle='#69707a';ctx.strokeStyle=grey;ctx.lineWidth=Math.max(1.5,size*0.014);
+        ctx.beginPath();ctx.roundRect(hx-0.065*W,hy-0.02*H,0.13*W,0.16*H,size*0.03);ctx.fill();ctx.stroke();
+        line(hx-0.03*W,hy-0.02*H,hx,hy-0.055*H,grey,size*0.018);
+        line(hx,hy-0.055*H,hx+0.03*W,hy-0.02*H,grey,size*0.018);}
+      if(acc==='munecas')for(const hand of['haL','haR']){const [hx,hy]=pt(hand);
+        line(hx,hy,hx+0.14*W,hy,grey,size*0.024);}
     }}
   const far=color+'80',lw=Math.max(3,size*0.045);
   for(const [a,b] of BONES){const c=(a.endsWith('R')||b.endsWith('R'))?far:color;

@@ -1,12 +1,12 @@
-# GetReady iPhone (PWA) v1.0.2
+# GetReady iPhone (PWA) v1.0.3
 
 Versión iPhone instalable desde Safari («Añadir a pantalla de inicio»),
-equivalente a GetReady Android móvil 2.0: menú Cardio/Circuito/Metrónomo/Yoga,
+equivalente a GetReady Android móvil 2.1: menú Cardio/Circuito/Metrónomo/Yoga,
 favoritos por sección, editor Inicio/Principal/Final, selector con otras
-secciones, 59 ejercicios, 25 posturas, 4 secuencias de yoga con guías ⓘ,
+secciones, 75 ejercicios, 29 posturas, 4 secuencias de yoga con guías ⓘ,
 metrónomo tempo, cardio por tiempo/distancia GPS, voz española, pitidos,
 pantalla encendida (wake lock), datos locales y exportar/importar JSON.
-Los 60 muñecos (59 + genérico) van animados en canvas desde las mismas poses
+Los 76 muñecos (75 + genérico) van animados en canvas desde las mismas poses
 de Android (`poses.js`, generado por `tools/generate_data.py`).
 
 ## Archivos
