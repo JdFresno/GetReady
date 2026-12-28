@@ -1,10 +1,10 @@
 'use strict';
-/* GetReady iPhone PWA v4.0 — calentamientos (INICIO, naranja) y
+/* GetReady iPhone PWA v4.0.1 — calentamientos (INICIO, naranja) y
    estiramientos (FINAL, turquesa) con sugeridos por músculos,
    como el núcleo Java compartido. Sin sesión espejo en iPhone
    (no hay reloj emparejado con la PWA). Sin dependencias.
    Datos locales en este iPhone/navegador. */
-const VERSION='4.0';
+const VERSION='4.0.1';
 const D=window.GETREADY_DATA, POSES=window.GETREADY_POSES||{}, GUIDES=window.GETREADY_GUIDES||{};
 const EX_GUIDES=window.GETREADY_EXERCISE_GUIDES||{}; // 46 originales sin yoga + Genérico (generado)
 const MOB=window.GETREADY_MOBILITY||{groups:[],muscles:{},warmups:[],stretches:[],
@@ -24,6 +24,14 @@ const KIND_NAME=['Esfuerzo','Recuperación','Piscina','Yoga','Calentamiento','Es
 const WARMUP_COLOR=KIND_COLOR[4], STRETCH_COLOR=KIND_COLOR[5];
 // Modos de bloque (Segment.MODE_* del núcleo): 6 calentamiento, 7 estiramiento.
 const MODE_WARMUP=6, MODE_STRETCH=7;
+/* «Genérico» no es un ejercicio: es el muñeco de reserva. No lleva
+   botón i ni abre guía en catálogo, selector, editor ni sesión
+   (Descanso sí, con su guía). La guía genérica de reserva sigue
+   existiendo para ejercicios propios sin guía conocida. */
+const isGenericName=name=>norm(name)==='generico';
+/* i minúscula con punto bien visible (serif itálica, ver .guide-i):
+   se usa en todos los botones i y en el título de la guía. */
+const GUIDE_I='<span class="guide-i" aria-hidden="true">i</span>';
 
 // ---------- modelo ----------
 function segTime(exercise,value){return{exercise,value,mode:1};}
@@ -681,7 +689,7 @@ function renderHome(){
      <canvas data-figure="generico" data-color="#a7adb8"></canvas>
      <span><span class="name">CATÁLOGO</span>
      <div class="desc">Inventario por tipo · solo consulta</div>
-     <div class="count">${catalogUniqueCount()} ejercicios de serie · muñeco e i en cada uno</div></span>
+     <div class="count">${catalogUniqueCount()} ejercicios de serie · muñeco en cada uno e ${GUIDE_I} en cada ejercicio</div></span>
      <span class="chev">›</span></button>
    <p class="muted small" style="text-align:center">GetReady iPhone v${VERSION} · tus datos se guardan en este iPhone</p>`;
   $('#btn-settings').onclick=()=>{view={name:'settings'};render();};
@@ -760,7 +768,7 @@ function renderEditor(){
        <canvas data-figure="${figureIdForSegment(seg,w)}" data-color="${KIND_COLOR[kindForSegment(seg,w)]}"></canvas>
        <button class="grow" data-seg="${z.key}:${i}" style="text-align:left">
          <div class="title">${esc(seg.exercise)}</div><div class="val">${esc(segLabel(seg,w))}</div></button>
-       <button class="icon-btn small guide-btn" data-guide="${z.key}:${i}" aria-label="Información de ${esc(seg.exercise)}">i</button>
+       ${isGenericName(seg.exercise)?'':`<button class="icon-btn small guide-btn" data-guide="${z.key}:${i}" aria-label="Información de ${esc(seg.exercise)}">${GUIDE_I}</button>`}
        <button class="icon-btn small" data-up="${z.key}:${i}" aria-label="Subir">↑</button>
        <button class="icon-btn small" data-down="${z.key}:${i}" aria-label="Bajar">↓</button>
        <button class="icon-btn small" data-del="${z.key}:${i}" aria-label="Quitar">✕</button>
@@ -839,7 +847,7 @@ function openMobilityList(mode){
         <div class="muted small">${esc(muscleGroupName(d.group))} · ${doseLabel(d)}${d.group!==gid?' · también '+(warm?'activa':'estira'):''}</div></span>
         <span class="check" style="${selected.has(d.id)?'background:'+color+';border-color:'+color:''}">${selected.has(d.id)?'✓':''}</span>
         </button>
-        <button class="icon-btn small guide-btn" data-guide-mob="${esc(d.id)}" aria-label="Información de ${esc(d.name)}">i</button>
+        <button class="icon-btn small guide-btn" data-guide-mob="${esc(d.id)}" aria-label="Información de ${esc(d.name)}">${GUIDE_I}</button>
         </div>`).join('');}
     $('#mob-list').innerHTML=html||'<p class="muted">Sin resultados.</p>';
     paintFigures($('#mob-list'));
@@ -915,7 +923,7 @@ function openSuggested(mode){
        <div class="muted small">${esc(sg.reason)} · ${esc(muscleGroupName(sg.groupId))}</div></span>
        <b style="color:${color}">${fmtClock(sg.def.seconds)}${sg.def.twoSides?'/lado':''}</b>
        </button>
-       <button class="icon-btn small guide-btn" data-guide-sug="${esc(sg.def.id)}" aria-label="Información de ${esc(sg.def.name)}">i</button>
+       <button class="icon-btn small guide-btn" data-guide-sug="${esc(sg.def.id)}" aria-label="Información de ${esc(sg.def.name)}">${GUIDE_I}</button>
        </div>`).join(''):
        `<p class="muted">No hay nada que sugerir: o el entrenamiento todavía no carga músculos
         suficientes, o lo que ya hay en ${warm?'Inicio':'Final'} lo cubre.</p>
@@ -963,7 +971,7 @@ function openSelector(zone){
     <span class="grow"><b>${esc(e.name)}</b>${e.setId?'<div class="muted small">Secuencia de yoga</div>':''}</span>
     ${e.rank===2?`<span class="tag" style="background:${D.SECTIONS[e.sections[0]].color}">${D.SECTIONS[e.sections[0]].name}</span>`:''}
     </button>
-    <button class="icon-btn small guide-btn" data-guide-pick="${esc(e.name)}" aria-label="Información de ${esc(e.name)}">i</button>
+    ${isGenericName(e.name)?'':`<button class="icon-btn small guide-btn" data-guide-pick="${esc(e.name)}" aria-label="Información de ${esc(e.name)}">${GUIDE_I}</button>`}
     </div>`;
   const mobilityHtml=(mode,q)=>{
     const warm=mode===MODE_WARMUP,color=KIND_COLOR[warm?4:5];
@@ -978,7 +986,7 @@ function openSelector(zone){
         <div class="muted small">${esc(muscleGroupName(d.group))} · ${fmtClock(d.seconds)}${d.twoSides?'/lado':''}</div></span>
         <span class="tag" style="background:${color}">${warm?'Calentamiento':'Estiramiento'}</span>
         </button>
-        <button class="icon-btn small guide-btn" data-guide-mob-pick="${mode}:${esc(d.id)}" aria-label="Información de ${esc(d.name)}">i</button>
+        <button class="icon-btn small guide-btn" data-guide-mob-pick="${mode}:${esc(d.id)}" aria-label="Información de ${esc(d.name)}">${GUIDE_I}</button>
         </div>`).join('');};
   openModal(`<div class="close-row"><h3>Añadir ejercicio</h3><button class="icon-btn small" data-close>✕</button></div>
    <p class="muted small">Desde ${D.SECTIONS[current].name}: primero los de tu sección; también puedes añadir de otras.
@@ -1001,7 +1009,7 @@ function openSelector(zone){
     document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>addSegment(zone,b.dataset.pick));
     document.querySelectorAll('[data-guide-pick]').forEach(b=>b.onclick=()=>{
       const e=items.find(x=>x.name===b.dataset.guidePick);
-      if(e)openGuide(e.name,{figureId:e.figureId,kind:e.kind,
+      if(e&&!isGenericName(e.name))openGuide(e.name,{figureId:e.figureId,kind:e.kind,
         color:KIND_COLOR[e.kind],setId:e.setId});});
     document.querySelectorAll('[data-mob-pick]').forEach(b=>b.onclick=()=>{
       const [mode,id]=b.dataset.mobPick.split(':');
@@ -1087,7 +1095,7 @@ function openSegmentEditor(zone,index){
      <div class="field"><label>Ritmo (s/movimiento)</label><select id="s-rhythm">
        ${[3,4,6,8].map(r=>`<option value="${r}" ${r===(seg.setRhythm||set.defaultRhythmSec)?'selected':''}>${r} · ${{3:'Dinámico',4:'Fluido',6:'Suave',8:'Muy suave'}[r]}</option>`).join('')}
      </select></div></div>
-     <button class="secondary" id="s-guide">i Guía de la secuencia</button>`
+     <button class="secondary" id="s-guide">${GUIDE_I} Guía de la secuencia</button>`
    :`<div class="field"><label>Modo</label><select id="s-mode">
        <option value="1" ${mode===1?'selected':''}>Tiempo</option>
        ${canDistance?`<option value="2" ${mode===2?'selected':''}>Distancia GPS</option>`:''}
@@ -1097,7 +1105,7 @@ function openSegmentEditor(zone,index){
        ${stretchD||mode===MODE_STRETCH?`<option value="7" ${mode===MODE_STRETCH?'selected':''}>Estiramiento</option>`:''}
      </select></div>
      <div id="s-fields"></div>
-     <button class="secondary" id="s-guide">i Cómo se hace</button>`}
+     ${isGenericName(seg.exercise)?'':`<button class="secondary" id="s-guide">${GUIDE_I} Cómo se hace</button>`}` }
    <div class="field"><label>Mover a zona</label><select id="s-zone">
      ${ZONES.map(z=>`<option value="${z.key}" ${z.key===zone?'selected':''}>${z.name}</option>`).join('')}</select></div>
    <button class="primary" id="s-save" style="background:${D.SECTIONS[w.section].color}">GUARDAR BLOQUE</button>`);
@@ -1238,6 +1246,7 @@ function startGuideAnimation(figureId,kind,color){
     guideRaf=requestAnimationFrame(loop);};
   guideRaf=requestAnimationFrame(loop);}
 function openGuide(name,opts={}){
+  if(isGenericName(name))return; // el muñeco de reserva no tiene guía
   const r=resolveGuide(name,opts),guide=r.guide;
   const wasRunning=session&&!session.paused;
   if(wasRunning)pauseSession(true); // en sesión, la i pausa
@@ -1245,14 +1254,14 @@ function openGuide(name,opts={}){
   const labels=guide.noteLabels||['Alineación','Salida','Si cuesta'];
   const notes=[guide.alignment,guide.exit,guide.modification];
   const isExerciseGuide=!!guide.source;
-  openModal(`<div class="close-row"><h3>i ${esc(guide.title)}</h3><button class="icon-btn small" data-close aria-label="Cerrar guía">✕</button></div>
+  openModal(`<div class="close-row"><h3>${GUIDE_I} ${esc(guide.title)}</h3><button class="icon-btn small" data-close aria-label="Cerrar guía">✕</button></div>
    ${r.subtitle?`<p class="muted small" style="margin:2px 0 0">${esc(r.subtitle)}</p>`:''}
    ${wasRunning?'<p class="muted small">La sesión está en pausa mientras lees la guía.</p>':''}
    <canvas id="guide-figure" style="width:170px;height:170px;display:block;margin:2px auto"></canvas>
    ${isExerciseGuide
      ?`<p class="guide-text">${guide.steps.map(esc).join(' ')}</p>`
      :`<ol class="guide-steps">${guide.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`}
-   ${notes.some(Boolean)?`<div class="card">${notes.map((n,i)=>n?
+   ${notes.some(Boolean)?`<div class="card guide-notes">${notes.map((n,i)=>n?
      `<b>${esc(labels[i]||'')}</b><p class="muted">${esc(n)}</p>`:'').join('')}</div>`:''}
    <button class="primary" data-close style="background:${r.color}">${wasRunning?'VOLVER (sigue en pausa)':stacked?'VOLVER':'CERRAR'}</button>`,
    {push:true});
@@ -1267,6 +1276,8 @@ function openModal(html,opts={}){
   if(opts.push&&current)modalStack.push(current);
   else if(!opts.push)modalStack=[];
   root.innerHTML=`<div class="modal-back"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+  if(document.body&&document.body.classList)document.body.classList.add('modal-open');
+  const modalEl=$('.modal');if(modalEl)modalEl.scrollTop=0;
   document.querySelectorAll('[data-close]').forEach(b=>b.onclick=closeModal);
   $('.modal-back').addEventListener('click',e=>{if(e.target.classList.contains('modal-back'))closeModal();});
   paintFigures(root);}
@@ -1274,7 +1285,9 @@ function closeModal(){
   stopGuideAnimation();
   const root=$('#modal-root'),prev=modalStack.pop();
   root.innerHTML='';
-  if(prev&&root.appendChild)root.appendChild(prev);}
+  if(prev&&root.appendChild)root.appendChild(prev);
+  else if(document.body&&document.body.classList)
+    document.body.classList.remove('modal-open');}
 
 // ---------- catálogo (solo consulta) ----------
 /* Espejo de ExerciseGuides.catalogGroups() del núcleo Java:
@@ -1285,7 +1298,9 @@ function closeModal(){
    Calentamientos 31, Estiramientos 36, Piscina 4 y
    Descanso/Genérico 2; el total de nombres únicos de serie es 107
    (las 4 secuencias y el Genérico se listan en su grupo sin contar
-   en ese total). Cada entrada resuelve su guía i con el modo de su
+   en ese total). El Genérico es solo el muñeco de reserva: se lista
+   sin botón i y su fila no abre guía (Descanso sí la tiene).
+   Cada entrada con guía resuelve su i con el modo de su
    grupo (p. ej. Sentadillas en Calentamientos usa la guía de
    calentamiento y en Circuito/Metrónomo la de ejercicio). Los
    propios, si los hay, van aparte al final y no cuentan. */
@@ -1307,6 +1322,7 @@ function catalogGroups(){
   const add=(groupId,name,figureId,mode,kind,setId)=>{
     const group=byId(groupId),muscles=musclesForName(name);
     group.entries.push({name,figureId,mode,kind:kind??0,
+      hasGuide:!isGenericName(name),
       setId:setId||null,custom:false,groupId,groupName:group.name,
       color:group.color,alsoIn:[],
       search:norm([name,group.name,
@@ -1345,6 +1361,7 @@ function catalogGroups(){
   if(state.custom.length){
     const group={...CATALOG_GROUPS[8],entries:[]};
     state.custom.forEach(c=>group.entries.push({name:c.name,
+      hasGuide:!isGenericName(c.name),
       figureId:c.figureId||'generico',kind:clamp(c.kind||0,0,5),
       mode:c.kind===4?MODE_WARMUP:c.kind===5?MODE_STRETCH:1,
       setId:null,custom:true,groupId:'propios',groupName:group.name,
@@ -1383,7 +1400,8 @@ function renderCatalog(){
    Un ejercicio recomendado en dos tipos aparece en ambos grupos
    («También en…»), así que los conteos por tipo suman más de ${serie};
    las 4 secuencias de yoga y el Genérico se listan sin contar en el total.
-   Toca la i de cada uno para ver cómo se hace.</p>
+   Toca la ${GUIDE_I} de cada ejercicio para ver cómo se hace
+   (el Genérico es solo el muñeco de reserva y no tiene guía).</p>
    <div class="field"><input type="search" id="cat-search" placeholder="Buscar ejercicio, tipo o músculo…" value="${esc(catalogQuery)}"></div>
    <div id="catalog-list"></div>`;
   $('#back').onclick=()=>{view={name:'home'};render();};
@@ -1399,21 +1417,24 @@ function drawCatalogList(){
     if(!list.length)continue;
     const total=group.entries.length;
     html+=`<div class="sel-group" style="color:${group.color}">${esc(group.name.toUpperCase())} · ${q?list.length+'/'+total:total}</div>`;
-    html+=list.map(e=>`<div class="sel-item">
-      <button class="sel-main" data-cat="${entries.indexOf(e)}">
-      <canvas data-catalog-figure="${e.figureId}" data-kind="${e.kind}" data-color="${e.color}"></canvas>
+    html+=list.map(e=>{const idx=entries.indexOf(e);
+      const inner=`<canvas data-catalog-figure="${e.figureId}" data-kind="${e.kind}" data-color="${e.color}"></canvas>
       <span class="grow"><b>${esc(e.name)}</b>
-      ${e.tags.length?`<div class="muted small">${esc(e.tags.join(' · '))}</div>`:''}</span>
-      </button>
-      <button class="icon-btn small guide-btn" data-cat-guide="${entries.indexOf(e)}" aria-label="Información de ${esc(e.name)}">i</button>
-      </div>`).join('');}
+      ${e.hasGuide===false?'<div class="muted small">Muñeco de reserva · sin guía</div>'
+        :e.tags.length?`<div class="muted small">${esc(e.tags.join(' · '))}</div>`:''}</span>`;
+      return `<div class="sel-item">${e.hasGuide===false
+        ?`<div class="sel-main" aria-disabled="true">${inner}</div>`
+        :`<button class="sel-main" data-cat="${idx}">${inner}</button>
+      <button class="icon-btn small guide-btn" data-cat-guide="${idx}" aria-label="Información de ${esc(e.name)}">${GUIDE_I}</button>`}
+      </div>`;}).join('');}
   $('#catalog-list').innerHTML=html||'<p class="muted">Sin resultados.</p>';
   document.querySelectorAll('canvas[data-catalog-figure]').forEach(c=>
     drawFigure(c,c.dataset.catalogFigure,
       staticTFor(c.dataset.catalogFigure),c.dataset.color));
-  const open=e=>openGuide(e.name,{mode:e.mode,setId:e.setId,
+  const open=e=>{if(!e||e.hasGuide===false||isGenericName(e.name))return;
+    openGuide(e.name,{mode:e.mode,setId:e.setId,
     figureId:e.figureId,kind:e.kind,color:e.color,
-    subtitle:e.groupName+(e.tags.length?' · '+e.tags.join(' · '):'')});
+    subtitle:e.groupName+(e.tags.length?' · '+e.tags.join(' · '):'')});};
   document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{
     const e=entries[+b.dataset.cat];if(e)open(e);});
   document.querySelectorAll('[data-cat-guide]').forEach(b=>b.onclick=()=>{
@@ -1485,7 +1506,8 @@ function renderSession(){
     s.mode===MODE_STRETCH?STRETCH_COLOR:sec.color;
   $('#app').innerHTML=`<div class="session">
    <div class="topbar"><h2 style="text-align:left">${esc(w.name)}</h2>
-   <button class="icon-btn guide-btn" id="s-guide" aria-label="Información de ${esc(s.isTransition?'Transición':s.exercise)}">i</button></div>
+   ${isGenericName(s.isTransition?s.segment.exercise:s.exercise)?''
+     :`<button class="icon-btn guide-btn" id="s-guide" aria-label="Información de ${esc(s.isTransition?'Transición':s.exercise)}">${GUIDE_I}</button>`}</div>
    <div style="font-weight:900;color:${phaseColor};letter-spacing:.05em">${phaseName}${s.phase===1&&s.seriesTotal>1?' · SERIE '+s.series+' DE '+s.seriesTotal:''}</div>
    <div class="phase-pills">${['INICIO','PRINCIPAL','FINAL'].map((p,i)=>
      `<span class="pill ${i===s.phase?'active':''}" style="${i===s.phase?'background:'+phaseColor:''}">${p}</span>`).join('')}</div>
@@ -1512,7 +1534,7 @@ function renderSession(){
   $('#btn-pause').onclick=()=>session.paused?resumeSession():pauseSession();
   $('#btn-stop').onclick=()=>finishSession(false);
   if($('#btn-complete'))$('#btn-complete').onclick=()=>advanceStep();
-  $('#s-guide').onclick=()=>openStepGuide(s,w);
+  if($('#s-guide'))$('#s-guide').onclick=()=>openStepGuide(s,w);
   updateSessionUi();}
 function nextLabel(s){
   if(s.isTransition)return 'Transición · '+fmtClock(s.seconds);
@@ -1754,5 +1776,6 @@ window.__GETREADY_TEST__={planSteps,totalDuration,exerciseSections,selectorRank,
   mobilityGuide,warmupDef,stretchDef,MOB,POSES,
   EX_GUIDES,exerciseGuide,yogaGuide,genericGuide,resolveGuide,
   catalogEntries,catalogGroups,catalogUniqueCount,CATALOG_GROUPS,
+  isGenericName,GUIDE_I,
   getSession:()=>session,openGuide,closeModal,startSession,
   modalStackDepth:()=>modalStack.length};

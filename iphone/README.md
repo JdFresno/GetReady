@@ -1,7 +1,7 @@
-# GetReady iPhone (PWA) v4.0
+# GetReady iPhone (PWA) v4.0.1
 
 Versión iPhone instalable desde Safari («Añadir a pantalla de inicio»),
-con numeración pareja v4.0 con el resto de plataformas: menú
+con numeración pareja v4.0.1 con el resto de plataformas: menú
 Cardio/Circuito/Metrónomo/Yoga, favoritos por sección, editor
 Inicio/Principal/Final, selector con otras secciones, 107 ejercicios
 (los 75 originales + 32 nombres nuevos v4), 29 posturas, 4 secuencias
@@ -9,7 +9,7 @@ de yoga con guías i, metrónomo tempo, cardio por tiempo/distancia GPS,
 voz española, pitidos, pantalla encendida (wake lock), datos locales y
 exportar/importar JSON.
 
-**Novedad v4.0 — calentamientos y estiramientos.** En el editor, la
+**Novedad v4.0.1 — calentamientos y estiramientos.** En el editor, la
 zona INICIO (naranja) tiene «Calentamientos sugeridos» y la zona FINAL
 (turquesa) «Estiramientos sugeridos»: analizan los músculos ejercitados
 (18 grupos, mapeo de los 75 ejercicios; los personalizados pueden
@@ -73,9 +73,9 @@ filas de tiempo con su nombre y duración, sin romper.
 - `mobility.js`, `poses.js`, `guides.js` — generados por
   `tools/generate_data.py` desde el núcleo; no editar a mano.
 - `manifest.webmanifest`, `sw.js`, `icons/` — PWA instalable y offline
-  (caché `getready-iphone-v4.0-guias-catalogo-solapes`).
+  (caché `getready-iphone-v4.0.1-i-minuscula-guia`).
 - `tests/logic.test.js` — pruebas de lógica (`node tests/logic.test.js`).
-- `manual-getready-iphone.pdf` — manual v4.0 (instalación, uso,
+- `manual-getready-iphone.pdf` — manual v4.0.1 (instalación, uso,
   calentamientos/estiramientos sugeridos máx. 6 + 6, sin sesión
   espejo en iPhone y anexo con el listado completo).
 

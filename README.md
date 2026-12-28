@@ -28,7 +28,7 @@ Cada directorio lleva su manual PDF: `iphone/manual-getready-iphone.pdf`,
 la portada y desde Ajustes de la app. En la raíz va además
 `historial-versiones-getready.pdf`, enlazado desde la portada.
 
-Versión v4.0 en todas las plataformas (calentamientos y estiramientos
+Versión v4.0.1 en todas las plataformas (calentamientos y estiramientos
 sugeridos, máximo 6 + 6; sesión espejo en las parejas móvil + reloj,
 iPhone sin espejo; botón i en todo ejercicio —muñeco animado y el
 movimiento en 2-3 frases, pausa en sesión— y sección Catálogo bajo el

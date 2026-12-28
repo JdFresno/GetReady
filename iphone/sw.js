@@ -1,5 +1,5 @@
-// GetReady iPhone PWA v4.0 — caché offline de la propia app.
-const CACHE = 'getready-iphone-v4.0-guias-catalogo-solapes';
+// GetReady iPhone PWA v4.0.1 — caché offline de la propia app.
+const CACHE = 'getready-iphone-v4.0.1-i-minuscula-guia';
 const ASSETS = ['./','./index.html','./styles.css','./mobility.js','./data.js','./poses.js','./guides.js','./app.js',
   './manifest.webmanifest','./icons/apple-touch-icon.png','./icons/icon-192.png',
   './icons/icon-512.png','./icons/icon-maskable-512.png'];
