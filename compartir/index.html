@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GetReady · Entrenamiento compartido</title>
+<meta name="description" content="Te han compartido un entrenamiento de GetReady. Ábrelo en la app Android o en la PWA de iPhone para importarlo.">
+<meta name="theme-color" content="#0a0a0c">
+<link rel="icon" type="image/png" sizes="192x192" href="../iphone/icons/icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0a0c;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+main{max-width:560px;width:100%;text-align:center}h1{font-size:40px;letter-spacing:2px;margin:0 0 8px}h2{font-size:22px;margin:18px 0 6px}p{color:#b8b8c0;line-height:1.5}
+.cards{display:grid;gap:14px;margin-top:26px}a.card,button.card{display:block;width:100%;text-align:left;text-decoration:none;color:#f5f5f7;background:#17171c;border:1px solid #2a2a33;border-radius:18px;padding:20px;font:inherit;cursor:pointer}
+a.card b,button.card b{font-size:20px}a.card span,button.card span{display:block;color:#b8b8c0;margin-top:4px;line-height:1.45}
+.android b{color:#2ecc71}.iphone{border-color:#9d7bff}.iphone b{color:#9d7bff}
+.note{font-size:14px;color:#8a8a94;margin-top:22px;line-height:1.55}
+#sin-payload{display:none}
+footer{color:#777780;font-size:13px;margin-top:26px}footer a{color:#b8b8c0}
+</style>
+</head>
+<body>
+<main>
+<h1>GETREADY</h1>
+<div id="con-payload">
+<h2>Te han compartido un entrenamiento</h2>
+<p>Elige dónde importarlo. Verás una vista previa antes de guardar nada;
+nunca se sobrescribe un favorito que ya tengas.</p>
+<div class="cards">
+<a class="card android" id="abrir-android" href="#"><b>Abrir en GetReady Android</b><span>App del móvil (Galaxy o Garmin). Si no se abre, instala/actualiza GetReady a v4.1 y vuelve a tocar este enlace.</span></a>
+<a class="card iphone" id="abrir-iphone" href="#"><b>Abrir en GetReady iPhone</b><span>App web (PWA) en Safari. Si ya la tienes en la pantalla de inicio y se abre en Safari, copia el enlace y pégalo en Ajustes → «Importar compartido» dentro de la app.</span></a>
+<button class="card" id="copiar" type="button"><b>Copiar enlace</b><span>Para pegarlo en GetReady (Ajustes → «Importar compartido») o pasarlo a otra persona.</span></button>
+<button class="card" id="descargar" type="button"><b>Descargar archivo .getready.json</b><span>El mismo entrenamiento como archivo, para importarlo sin conexión o en otra instalación.</span></button>
+</div>
+<p class="note" id="aviso-gr41u" hidden>Este enlace va sin comprimir (GR41U, generado por un
+navegador sin compresión): la app Android puede no entenderlo. En ese caso usa
+GetReady iPhone o descarga el archivo .getready.json e impórtalo en Android.</p>
+<p class="note">Sin cuenta ni servidor: el entrenamiento viaja dentro del propio
+enlace, en la parte tras el símbolo # (el fragmento), que no se envía a ningún
+servidor. Esta página solo lo lee en tu dispositivo. Quien tenga el enlace
+puede importarlo: no lo publiques si no quieres compartirlo.</p>
+</div>
+<div id="sin-payload">
+<h2>Enlace sin entrenamiento</h2>
+<p>Este enlace no lleva ningún entrenamiento de GetReady tras el símbolo #.
+Pide que te lo vuelvan a compartir desde la app (mantén pulsado un favorito →
+«Compartir…»), o entra en la portada para instalar GetReady.</p>
+<div class="cards">
+<a class="card" href="../"><b>Ir a la portada de GetReady</b><span>Android, iPhone, Wear OS y Garmin.</span></a>
+</div>
+</div>
+<footer>GetReady · entrena a tu ritmo · <a href="../">portada</a></footer>
+</main>
+<script>
+(function(){
+  'use strict';
+  // El payload va en el fragmento (#GR41.… o #GR41U.…): nunca sale
+  // del dispositivo; esta página no hace ninguna petición con él.
+  var payload = '';
+  try { payload = decodeURIComponent(location.hash.slice(1)).trim(); }
+  catch (e) { payload = location.hash.slice(1).trim(); }
+  if (payload.indexOf('importar=') === 0) payload = payload.slice(9);
+  var valid = payload.indexOf('GR41.') === 0 ||
+              payload.indexOf('GR41U.') === 0;
+  if (!valid) {
+    document.getElementById('con-payload').style.display = 'none';
+    document.getElementById('sin-payload').style.display = 'block';
+    return;
+  }
+  if (payload.indexOf('GR41U.') === 0)
+    document.getElementById('aviso-gr41u').hidden = false;
+
+  // Android: intent VIEW sobre getready://importar?data=…, sin
+  // paquete fijo para que valga la app Galaxy y la Garmin (si están
+  // las dos, Android pregunta). El payload es base64url + punto: no
+  // necesita escape en la URL.
+  document.getElementById('abrir-android').href =
+    'intent://importar?data=' + payload +
+    '#Intent;scheme=getready;action=android.intent.action.VIEW;' +
+    'S.browser_fallback_url=' +
+    encodeURIComponent('https://jdfresno.github.io/GetReady/') + ';end';
+  // iPhone: la PWA importa con #importar=<payload> sobre /iphone/.
+  document.getElementById('abrir-iphone').href =
+    '../iphone/#importar=' + payload;
+
+  document.getElementById('copiar').addEventListener('click', function(){
+    var link = location.href;
+    function done(){ alert('Enlace copiado.'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(done, function(){
+        prompt('Copia el enlace:', link); });
+    } else prompt('Copia el enlace:', link);
+  });
+
+  function b64urlToBytes(text){
+    var b64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+  document.getElementById('descargar').addEventListener('click', function(){
+    function save(jsonBytes){
+      var blob = new Blob([jsonBytes], {type: 'application/json'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'entrenamiento.getready.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    }
+    try {
+      if (payload.indexOf('GR41U.') === 0) {
+        save(b64urlToBytes(payload.slice(6)));
+      } else if (typeof DecompressionStream !== 'undefined') {
+        var stream = new Blob([b64urlToBytes(payload.slice(5))]).stream()
+          .pipeThrough(new DecompressionStream('deflate'));
+        new Response(stream).arrayBuffer().then(function(buf){
+          save(new Uint8Array(buf));
+        }, function(){ alert('No se pudo leer el entrenamiento de este enlace.'); });
+      } else {
+        alert('Este navegador no puede descomprimir el enlace. ' +
+              'Ábrelo en GetReady Android o iPhone.');
+      }
+    } catch (e) {
+      alert('No se pudo leer el entrenamiento de este enlace.');
+    }
+  });
+})();
+</script>
+</body>
+</html>

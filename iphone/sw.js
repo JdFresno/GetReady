@@ -1,5 +1,8 @@
-// GetReady iPhone PWA v4.0.1 — caché offline de la propia app.
-const CACHE = 'getready-iphone-v4.0.1-i-minuscula-guia';
+// GetReady iPhone PWA v4.1 — caché offline de la propia app.
+// Caché renovada con el indicador de trabajo (busy) para que la
+// PWA instalada recoja index/styles/app nuevos; el logo del
+// indicador (icons/icon-192.png) ya viajaba en la caché.
+const CACHE = 'getready-iphone-v4.1-indicador-trabajo';
 const ASSETS = ['./','./index.html','./styles.css','./mobility.js','./data.js','./poses.js','./guides.js','./app.js',
   './manifest.webmanifest','./icons/apple-touch-icon.png','./icons/icon-192.png',
   './icons/icon-512.png','./icons/icon-maskable-512.png'];

@@ -18,6 +18,16 @@
 <body>
 <div id="app" aria-live="polite"></div>
 <div id="modal-root"></div>
+<!-- Indicador de trabajo: logo en escala de grises con un círculo
+     girando superpuesto (diseño de Jorge). Lo muestra/oculta busy()
+     en app.js antes de un trabajo pesado (catálogo, buscador,
+     selector, importar) para que el toque se vea registrado. -->
+<div id="busy" role="status" aria-label="Trabajando" aria-hidden="true">
+  <div class="busy-box">
+    <img src="icons/icon-192.png" alt="" aria-hidden="true">
+    <span class="busy-spinner" aria-hidden="true"></span>
+  </div>
+</div>
 <div id="toast" role="status"></div>
 <script src="mobility.js"></script>
 <script src="data.js"></script>

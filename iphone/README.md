@@ -1,7 +1,8 @@
-# GetReady iPhone (PWA) v4.0.1
+# GetReady iPhone (PWA) v4.1
 
 Versión iPhone instalable desde Safari («Añadir a pantalla de inicio»),
-con numeración pareja v4.0.1 con el resto de plataformas: menú
+con compartir/importar, atajo por URL y plantillas por objetivo
+en v4.1, sobre el catálogo por niveles de v4.0.3: menú
 Cardio/Circuito/Metrónomo/Yoga, favoritos por sección, editor
 Inicio/Principal/Final, selector con otras secciones, 107 ejercicios
 (los 75 originales + 32 nombres nuevos v4), 29 posturas, 4 secuencias
@@ -9,7 +10,57 @@ de yoga con guías i, metrónomo tempo, cardio por tiempo/distancia GPS,
 voz española, pitidos, pantalla encendida (wake lock), datos locales y
 exportar/importar JSON.
 
-**Novedad v4.0.1 — calentamientos y estiramientos.** En el editor, la
+**Novedad v4.1 — compartir, atajo y plantillas.**
+- **Compartir un favorito** (menú ⋯ → «Compartir…»): enlace, QR dibujado
+  en canvas con codificador propio (modo byte, corrección M, versiones
+  1-40, sin dependencias; si el favorito es muy largo avisa de QR denso
+  o de que no cabe) y archivo `.getready.json` descargable. Formato
+  común entre plataformas: `payload = "GR41." + base64url(sin padding)`
+  de `zlib(JSON)` con `{"v":1,"workout":<favorito>,"customs":[...]}`
+  (los ejercicios propios usados viajan incluidos); enlace
+  `https://jdfresno.github.io/GetReady/compartir/#<payload>` y en la
+  PWA también `#importar=<payload>` sobre `/iphone/`. El archivo es el
+  mismo envelope JSON sin comprimir. Sin cuenta ni servidor: quien
+  tenga el enlace puede importarlo (se avisa en la pantalla).
+  Compatibilidad: se comprime con `CompressionStream('deflate')`
+  (zlib); si el navegador no lo tiene, el enlace va sin comprimir
+  marcado `GR41U.` (esta PWA lo importa; otras plataformas pueden no
+  entenderlo, por eso se ofrece el archivo como opción más compatible).
+  Al importar (enlace, archivo o pegando el enlace en Ajustes) hay
+  vista previa con Guardar como favorito / Empezar ahora / Cancelar;
+  nunca sobrescribe: id/syncId nuevos y sufijo «(compartido)» si el
+  nombre ya existe. Un ejercicio o muñeco desconocido cae a genérico.
+- **Atajo por URL (equivalente al widget en iPhone)**: 
+  `https://jdfresno.github.io/GetReady/iphone/#favorito=<syncId o nombre exacto>`
+  abre GetReady y empieza ese favorito; pensado para Atajos de iOS
+  («Abrir URL» + añadir a pantalla de inicio). En Ajustes se explica y
+  se puede copiar el enlace ya hecho de cada favorito. Sin widget
+  nativo: es una limitación de la PWA en iOS.
+- **Plantillas por objetivo** (bajo Catálogo): Surf, Correr 5K y
+  Movilidad de cadera, 4 semanas × 3 sesiones (A/B/C) con el detalle
+  aprobado (repeticiones/tiempo, calentamientos y estiramientos con
+  nombre y dosis, progresión semanal). Cada sesión se abre como copia
+  editable (guardarla como favorito no rompe la plantilla), se puede
+  empezar y marcar hecha (también se marca sola al completar la
+  sesión); el progreso local (x/12, siguiente sesión) se guarda en el
+  iPhone y viaja en la copia JSON. Las sesiones no añaden
+  transiciones de movilidad/yoga (`mobilityTransitionSec:0`,
+  `transition:0`) para que el total sea el de la lámina; donde la
+  aritmética de la lámina era aproximada (Cadera; Saludo al sol 2 en
+  Surf C) el total mostrado es el calculado con las dosis exactas.
+
+**Indicador de trabajo (v4.1, sin publicar).** Al abrir el
+catálogo o un subgrupo, buscar (catálogo/selector/movilidad, con
+debounce de 90 ms), abrir el selector/sugeridos/lista de movilidad
+e importar (enlace, archivo o copia) — y al generar el QR de
+compartir — se muestra el logo en escala de grises con un círculo
+girando superpuesto. `busy()` en `app.js` pinta el overlay
+(`#busy`, logo `icons/icon-192.png` con `grayscale(1)`) antes del
+trabajo (requestAnimationFrame + setTimeout) y lo retira al
+terminar, con 150 ms mínimos en aperturas y sin mínimo en
+buscadores.
+
+**Novedad v4.0 — calentamientos y estiramientos.** En el editor, la
 zona INICIO (naranja) tiene «Calentamientos sugeridos» y la zona FINAL
 (turquesa) «Estiramientos sugeridos»: analizan los músculos ejercitados
 (18 grupos, mapeo de los 75 ejercicios; los personalizados pueden
@@ -25,7 +76,7 @@ bloque y resumen con conteo de calentamientos/estiramientos. Sin
 sección propia en el menú y **sin sesión espejo** en iPhone (no hay
 reloj emparejado con la PWA).
 
-**Botón i en todo ejercicio y Catálogo.** Selector (incluidas las
+**Botón i en todo ejercicio real (Genérico no lleva guía) y Catálogo.** Selector (incluidas las
 listas de calentamientos/estiramientos y los sugeridos), editor
 (filas y bloque), sesión y catálogo muestran una **i** minúscula en
 cada ejercicio: abre su guía con el muñeco animado en canvas y el
@@ -42,10 +93,31 @@ Yoga 33 (29 posturas + 4 secuencias), Calentamientos 31,
 Estiramientos 36, Piscina 4, Descanso/Genérico 2 —; un ejercicio
 recomendado en dos tipos aparece en ambos grupos con marca
 «También en…» y la i de cada entrada resuelve la guía con el modo
-de su grupo. El total de nombres únicos de serie es 107 (las 4
+de su grupo (el Genérico, que solo es el muñeco de reserva, se lista
+sin botón i y su fila no abre guía; Descanso sí la tiene). El total de nombres únicos de serie es 107 (las 4
 secuencias y el Genérico se listan en su grupo sin contar en ese
-total). Con buscador (nombre, tipo o músculo), muñecos animados e
-i con guía; los propios, si los hay, van aparte al final.
+total). Desde v4.0.3 se navega por niveles sin construir las 176
+filas al abrir: botones por tipo con conteo + buscador global
+(máximo 30 resultados pintados); los tipos grandes (Circuito,
+Metrónomo, Yoga, Calentamientos y Estiramientos) abren botones de
+subgrupo por zona muscular —derivada del grupo principal de
+`mobility.js`, con las secuencias de yoga en su propio subgrupo— y
+solo al elegir subgrupo se pintan sus filas y muñecos (animación
+solo en los visibles); Cardio, Piscina y Descanso/Genérico van
+directos a su lista. Atrás sube un nivel cada vez. Muñecos
+animados e i con guía en cada lista; los propios, si los hay, van
+aparte al final.
+
+**Narración de posturas de yoga (v4.0.3).** En una sesión con yoga
+aparece el botón «NARRACIÓN» (también en Ajustes): describe la postura
+por voz (`speechSynthesis`) mientras se ejecuta, con los pasos de su
+guía i repartidos por el tiempo de la permanencia y las extremidades
+contrarias al cambiar de lado (derecha↔izquierda). Nunca pisa el
+anuncio, el cambio de lado ni la respiración, deja silencio antes del
+cambio y en posturas de menos de unos 14 s se resume u omite; el paso
+actual también se lee en pantalla. Preferencia persistente, apagada
+por defecto; pausa sin repetir ni saltar y desactivar a mitad corta
+en seco.
 
 Los datos v4 no se copian a mano: `tools/generate_data.py` genera
 `mobility.js` (taxonomía, mapeo, catálogos, guías i, BUILTIN 107,
@@ -73,9 +145,9 @@ filas de tiempo con su nombre y duración, sin romper.
 - `mobility.js`, `poses.js`, `guides.js` — generados por
   `tools/generate_data.py` desde el núcleo; no editar a mano.
 - `manifest.webmanifest`, `sw.js`, `icons/` — PWA instalable y offline
-  (caché `getready-iphone-v4.0.1-i-minuscula-guia`).
+  (caché `getready-iphone-v4.1-indicador-trabajo`).
 - `tests/logic.test.js` — pruebas de lógica (`node tests/logic.test.js`).
-- `manual-getready-iphone.pdf` — manual v4.0.1 (instalación, uso,
+- `manual-getready-iphone.pdf` — manual v4.1 (instalación, uso,
   calentamientos/estiramientos sugeridos máx. 6 + 6, sin sesión
   espejo en iPhone y anexo con el listado completo).
 

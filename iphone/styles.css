@@ -130,3 +130,57 @@ display:inline-block;padding:0 .08em;overflow:visible}
 .catalog-card{border-style:dashed}
 .catalog-card .name{color:var(--text)}
 #catalog-list .sel-item canvas{width:44px;height:44px;flex:0 0 44px}
+/* Catálogo por niveles v4.0.3: botones por tipo y de subgrupo
+   muscular sin muñecos; las filas solo aparecen en la lista. */
+.catalog-type-btn{display:flex;align-items:center;gap:14px;width:100%;
+text-align:left;background:var(--card);border:2px solid var(--line);
+border-radius:18px;padding:16px;margin:0 0 10px;min-height:72px}
+.catalog-type-btn .grow{flex:1;min-width:0}
+.catalog-type-btn b{font-size:19px}
+.catalog-type-btn .chev{font-size:26px;color:var(--muted)}
+.cat-dot{width:16px;height:16px;border-radius:50%;flex:0 0 16px}
+.catalog-sub-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.catalog-sub-btn{display:flex;align-items:center;gap:8px;text-align:left;
+background:var(--card);border:2px solid var(--line);border-radius:16px;
+padding:14px;min-height:64px}
+.catalog-sub-btn b{flex:1;min-width:0;font-size:16px;line-height:1.25}
+.cat-count{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+@media (max-width:380px){.catalog-sub-grid{grid-template-columns:1fr}}
+/* Narración de yoga v4.0.3: botón en la sesión y paso actual. */
+.narration-btn{flex:0 0 auto;border-radius:999px;background:var(--card);
+color:var(--muted);font-size:12px;font-weight:850;letter-spacing:.04em;
+padding:10px 13px;min-height:44px}
+.narration-btn.on{background:var(--violet);color:#111}
+.narration-line{color:#C4B2FF;font-size:16px;line-height:1.45;
+margin-top:8px;min-height:0}
+/* v4.1 compartir + plantillas */
+.share-qr{display:block;width:min(78vw,340px);height:auto;margin:4px auto;
+border-radius:14px;background:#fff;padding:0}
+.week-pills{display:flex;gap:8px;margin:0 0 12px}
+.week-pill{flex:1;padding:12px 4px;border-radius:13px;background:var(--card);
+color:var(--muted);font-weight:850;min-height:48px}
+.week-pill.active{color:#111}
+.tpl-session{padding:16px}
+.tpl-head{display:flex;align-items:baseline;gap:10px;font-size:18px}
+.tpl-head b{flex:1}
+.tpl-total{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+.tpl-line{margin-top:9px;line-height:1.45;color:var(--text)}
+.tpl-btn{margin:12px 0 0;padding:13px 6px;font-size:15px}
+/* Indicador de trabajo (diseño de Jorge): logo en escala de
+   grises con un círculo girando superpuesto, sobre velo oscuro.
+   Lo pinta busy() (app.js) ANTES del trabajo pesado y lo retira
+   al terminar; mientras está, bloquea toques repetidos. */
+#busy{position:fixed;inset:0;z-index:80;display:none;
+align-items:center;justify-content:center;
+background:rgba(10,10,12,.72);
+-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+#busy.show{display:flex}
+.busy-box{position:relative;width:132px;height:132px}
+.busy-box img{position:absolute;inset:10px;width:112px;height:112px;
+border-radius:50%;filter:grayscale(1);opacity:.55}
+.busy-spinner{position:absolute;inset:0;border-radius:50%;
+border:5px solid rgba(255,255,255,.18);border-top-color:#f5f6f8;
+animation:busy-spin .8s linear infinite}
+@keyframes busy-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){
+.busy-spinner{animation-duration:2.4s}}

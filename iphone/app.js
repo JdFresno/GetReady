@@ -1,10 +1,17 @@
 'use strict';
-/* GetReady iPhone PWA v4.0.1 — calentamientos (INICIO, naranja) y
+/* GetReady iPhone PWA v4.1 — compartir favoritos (enlace/QR/archivo
+   .getready.json), atajo por URL para Atajos de iOS y plantillas por
+   objetivo (Surf / Correr 5K / Movilidad de cadera) bajo Catálogo.
+   Sobre la base v4.0.3: calentamientos (INICIO, naranja) y
    estiramientos (FINAL, turquesa) con sugeridos por músculos,
-   como el núcleo Java compartido. Sin sesión espejo en iPhone
-   (no hay reloj emparejado con la PWA). Sin dependencias.
-   Datos locales en este iPhone/navegador. */
-const VERSION='4.0.1';
+   como el núcleo Java compartido. Catálogo por niveles (tipo →
+   subgrupo muscular → lista) para no construir las 176 filas de
+   golpe. Sin sesión espejo en iPhone (no hay reloj emparejado con
+   la PWA). Sin dependencias. Datos locales en este iPhone.
+   Indicador de trabajo (logo gris + círculo girando, diseño de
+   Jorge): busy() lo pinta antes de abrir catálogo/subgrupo,
+   buscar, abrir el selector e importar/compartir. */
+const VERSION='4.1';
 const D=window.GETREADY_DATA, POSES=window.GETREADY_POSES||{}, GUIDES=window.GETREADY_GUIDES||{};
 const EX_GUIDES=window.GETREADY_EXERCISE_GUIDES||{}; // 46 originales sin yoga + Genérico (generado)
 const MOB=window.GETREADY_MOBILITY||{groups:[],muscles:{},warmups:[],stretches:[],
@@ -135,6 +142,10 @@ function segMode(seg,w){
   return 1;}
 function isMobilityMode(m){return m===MODE_WARMUP||m===MODE_STRETCH;}
 function transitionSecForMode(m,w){
+  // Las plantillas v4.1 llevan mobilityTransitionSec:0 para que el
+  // total sea el de la lámina aprobada (sin transiciones añadidas).
+  if(isMobilityMode(m)&&w&&w.mobilityTransitionSec!==undefined)
+    return Math.max(0,w.mobilityTransitionSec||0);
   if(m===MODE_WARMUP)return MOB.warmupTransitionSec??3;
   if(m===MODE_STRETCH)return MOB.stretchTransitionSec??5;
   return Math.max(0,w.transition??5);}
@@ -452,7 +463,7 @@ let state=loadState();
 function loadState(){
   try{const raw=localStorage.getItem(STORE_KEY);
     if(raw){const s=JSON.parse(raw);if(s&&Array.isArray(s.workouts))return normalizeState(s);}}catch(e){}
-  return normalizeState({workouts:exampleWorkouts(),custom:[],settings:{voice:true,beeps:true,wake:true}});
+  return normalizeState({workouts:exampleWorkouts(),custom:[],settings:{voice:true,beeps:true,wake:true,yogaNarration:false}});
 }
 /* Normaliza un bloque guardado/importado. Acepta el formato propio
    de la PWA ({exercise,value,mode,mob,mSides,origin,...}) y el del
@@ -520,7 +531,15 @@ function normalizeState(s){
       out.section=out.type===2?3:out.type===1?2:1;
     return out;});
   s.custom=(s.custom||[]).map(normalizeCustom).filter(Boolean);
-  s.settings={voice:true,beeps:true,wake:true,...(s.settings||{})};
+  // Progreso local de plantillas v4.1: {surf:{done:['1A',...]},...}
+  const tp={};
+  if(s.templateProgress&&typeof s.templateProgress==='object')
+    for(const [id,val] of Object.entries(s.templateProgress)){
+      const done=val&&Array.isArray(val.done)?val.done:
+        (Array.isArray(val)?val:[]);
+      tp[id]={done:[...new Set(done.filter(x=>/^[1-4][ABC]$/.test(x)))]};}
+  s.templateProgress=tp;
+  s.settings={voice:true,beeps:true,wake:true,yogaNarration:false,...(s.settings||{})};
   return s;}
 function save(){try{localStorage.setItem(STORE_KEY,JSON.stringify(state));}catch(e){toast('No se pudo guardar en este iPhone.');}}
 
@@ -665,10 +684,63 @@ function toast(msg,actionLabel,action){
   clearTimeout(toastTimer);toastTimer=setTimeout(hideToast,6000);}
 function hideToast(){$('#toast').classList.remove('show');}
 function isStandalone(){return window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;}
+/* Indicador de trabajo (diseño de Jorge): logo en escala de
+   grises con un círculo girando superpuesto (#busy en index.html
+   + styles.css). busy(fn) lo muestra y deja que el navegador lo
+   PINTE antes de ejecutar fn — requestAnimationFrame corre antes
+   del pintado y el setTimeout(0) de dentro, justo después — así
+   el toque se ve registrado aunque fn bloquee el hilo principal
+   construyendo listas/muñecos. Al terminar (sync o async) lo
+   retira, con un mínimo visible (minMs, 150 por defecto en
+   aperturas; 0 en buscadores/atrás, donde solo debe cubrir el
+   trabajo real) para que no sea un parpadeo imperceptible.
+   Anidado: si ya está visible, fn corre sin esperar otro
+   pintado y solo el busy exterior lo retira. Devuelve una
+   promesa con el resultado de fn (rechaza si fn lanza).
+   Respaldo de 120 ms por si rAF no llega (pestaña oculta o
+   entorno de pruebas sin pintado): fn corre igual, una vez. */
+let busyDepth=0,busyShownAt=0,busyMinMs=0;
+function setBusyVisible(on){
+  const el=document.querySelector?$('#busy'):null;
+  if(el&&el.classList)el.classList[on?'add':'remove']('show');
+  if(el&&el.setAttribute)el.setAttribute('aria-hidden',on?'false':'true');
+  const app=document.querySelector?$('#app'):null;
+  if(app&&app.setAttribute)app.setAttribute('aria-busy',on?'true':'false');}
+function busy(fn,opts={}){
+  if(busyDepth>0){ // ya pintado: sin esperar otro frame
+    busyDepth++;
+    return (async()=>{try{return await fn();}
+      finally{busyDepth--;}})();}
+  busyDepth=1;busyShownAt=Date.now();
+  busyMinMs=opts.minMs??150;
+  setBusyVisible(true);
+  return new Promise((resolve,reject)=>{
+    let started=false;
+    const run=()=>{
+      if(started)return;started=true;
+      (async()=>{
+        let result,error,failed=false;
+        try{result=await fn();}catch(e){failed=true;error=e;}
+        const wait=Math.max(0,busyMinMs-(Date.now()-busyShownAt));
+        setTimeout(()=>{busyDepth=0;setBusyVisible(false);
+          if(failed)reject(error);else resolve(result);},wait);
+      })();};
+    if(typeof requestAnimationFrame==='function')
+      requestAnimationFrame(()=>setTimeout(run,0));
+    setTimeout(run,120);});}
+/* Para buscadores: no repintar la lista en cada tecla; se
+   espera a una pausa corta y entonces busy() cubre el repintado. */
+function debounce(fn,ms){
+  let timer=null;
+  return(...args)=>{clearTimeout(timer);
+    timer=setTimeout(()=>fn(...args),ms);};}
+const BUSY_SEARCH_MS=90;
 function render(){
   stopSessionLoops();stopCatalogAnimation();stopGuideAnimation();
   if(view.name==='home')renderHome();
   else if(view.name==='catalog')renderCatalog();
+  else if(view.name==='templates')renderTemplates();
+  else if(view.name==='template')renderTemplateDetail();
   else if(view.name==='section')renderSection(view.section);
   else if(view.name==='editor')renderEditor();
   else if(view.name==='settings')renderSettings();
@@ -688,12 +760,12 @@ function renderHome(){
    <button class="section-card catalog-card" id="btn-catalog">
      <canvas data-figure="generico" data-color="#a7adb8"></canvas>
      <span><span class="name">CATÁLOGO</span>
-     <div class="desc">Inventario por tipo · solo consulta</div>
+     <div class="desc">Por tipo y grupo muscular · solo consulta</div>
      <div class="count">${catalogUniqueCount()} ejercicios de serie · muñeco en cada uno e ${GUIDE_I} en cada ejercicio</div></span>
      <span class="chev">›</span></button>
    <p class="muted small" style="text-align:center">GetReady iPhone v${VERSION} · tus datos se guardan en este iPhone</p>`;
   $('#btn-settings').onclick=()=>{view={name:'settings'};render();};
-  $('#btn-catalog').onclick=()=>{view={name:'catalog'};render();};
+  $('#btn-catalog').onclick=()=>busy(()=>{resetCatalogNav();view={name:'catalog'};render();});
   document.querySelectorAll('[data-section]').forEach(b=>b.onclick=()=>{view={name:'section',section:+b.dataset.section};render();});}
 function renderSection(section){
   const s=D.SECTIONS[section];
@@ -728,11 +800,13 @@ function workoutMenu(w){
   openModal(`<div class="close-row"><h3>${esc(w.name)}</h3><button class="icon-btn small" data-close>✕</button></div>
    <button class="menu-item" id="m-play">▶ Empezar</button>
    <button class="menu-item" id="m-edit">Editar</button>
+   <button class="menu-item" id="m-share" style="color:var(--green)">Compartir…</button>
    <button class="menu-item" id="m-dup">Duplicar</button>
    ${D.SECTIONS.filter(s=>s.id!==w.section).map(s=>`<button class="menu-item" data-move="${s.id}">Mover a ${s.name}</button>`).join('')}
    <button class="menu-item danger" id="m-del">Borrar favorito</button>`);
   $('#m-play').onclick=()=>{closeModal();startSession(w);};
   $('#m-edit').onclick=()=>{closeModal();openEditor(structuredClone(w),false);};
+  $('#m-share').onclick=()=>{closeModal();busy(()=>openShare(w));};
   $('#m-dup').onclick=()=>{const c=structuredClone(w);c.id=uid();c.syncId=uid();c.name=w.name+' copia';c.updatedAt=Date.now();
     state.workouts.push(c);save();closeModal();render();toast('Favorito duplicado.');};
   document.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>{w.section=+b.dataset.move;w.updatedAt=Date.now();
@@ -785,17 +859,17 @@ function renderEditor(){
   const syncFields=()=>{w.name=$('#w-name').value.trim()||'Entrenamiento';
     if($('#w-inhale')){w.inhale=clamp(+$('#w-inhale').value||4,1,30);w.exhale=clamp(+$('#w-exhale').value||6,1,30);
       w.transition=clamp(+$('#w-transition').value||0,0,60);}};
-  $('#back').onclick=()=>{view={name:'section',section:w.section};render();};
+  $('#back').onclick=()=>{view=editor.returnView||{name:'section',section:w.section};render();};
   $('#w-name').onchange=syncFields;
   $('#w-section').onchange=e=>{syncFields();w.section=+e.target.value;
     w.type=w.section===3?2:w.section===2&&!(w.segments||[]).length?1:0;renderEditor();paintFigures();};
   $('#rounds-minus').onclick=()=>{syncFields();w.rounds=clamp(w.rounds-1,1,99);renderEditor();paintFigures();};
   $('#rounds-plus').onclick=()=>{syncFields();w.rounds=clamp(w.rounds+1,1,99);renderEditor();paintFigures();};
-  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{syncFields();openSelector(b.dataset.add);});
+  document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{syncFields();busy(()=>openSelector(b.dataset.add));});
   document.querySelectorAll('[data-suggested]').forEach(b=>b.onclick=()=>{syncFields();
-    openSuggested(+b.dataset.suggested);});
+    busy(()=>openSuggested(+b.dataset.suggested));});
   document.querySelectorAll('[data-mobility-add]').forEach(b=>b.onclick=()=>{syncFields();
-    openMobilityList(+b.dataset.mobilityAdd);});
+    busy(()=>openMobilityList(+b.dataset.mobilityAdd));});
   document.querySelectorAll('[data-seg]').forEach(b=>b.onclick=()=>{syncFields();
     const [zone,i]=b.dataset.seg.split(':');openSegmentEditor(zone,+i);});
   document.querySelectorAll('[data-guide]').forEach(b=>b.onclick=()=>{
@@ -811,8 +885,9 @@ function renderEditor(){
   $('#start').onclick=()=>{syncFields();saveEditor();startSession(structuredClone(w));};}
 function saveEditor(){
   const w=editor.workout;w.updatedAt=Date.now();
+  const stored=structuredClone(w);delete stored.templateRef;
   const idx=state.workouts.findIndex(x=>x.id===w.id);
-  if(idx>=0)state.workouts[idx]=structuredClone(w);else state.workouts.push(structuredClone(w));
+  if(idx>=0)state.workouts[idx]=stored;else state.workouts.push(stored);
   editor.isNew=false;save();}
 /* Lista manual de calentamientos/estiramientos agrupada por grupo
    muscular (General primero en calentamientos), con buscador y
@@ -853,7 +928,8 @@ function openMobilityList(mode){
     paintFigures($('#mob-list'));
     document.querySelectorAll('[data-mob]').forEach(b=>b.onclick=()=>{
       const id=b.dataset.mob;
-      selected.has(id)?selected.delete(id):selected.add(id);draw();});
+      selected.has(id)?selected.delete(id):selected.add(id);
+      busy(draw,{minMs:0});});
     document.querySelectorAll('[data-guide-mob]').forEach(b=>b.onclick=()=>{
       const d=mobilityDefByIdOrName(mode,b.dataset.guideMob);
       if(d)openGuide(d.name,{mode,figureId:d.figureId,color,kind:warm?4:5});});
@@ -864,7 +940,7 @@ function openMobilityList(mode){
     btn.textContent=chosen.length?
       `AÑADIR ${chosen.length} A ${warm?'INICIO':'FINAL'} · ${fmtClock(total)}`:
       `AÑADIR A ${warm?'INICIO':'FINAL'}`;};
-  $('#mob-search').oninput=draw;
+  $('#mob-search').oninput=debounce(()=>busy(draw,{minMs:0}),BUSY_SEARCH_MS);
   $('#mob-add').onclick=()=>{
     const chosen=catalog.filter(d=>selected.has(d.id));
     if(!chosen.length)return;
@@ -944,7 +1020,7 @@ function openSuggested(mode){
       const sg=suggestions.find(x=>x.def.id===b.dataset.guideSug);
       if(sg)openGuide(sg.def.name,{mode,figureId:sg.def.figureId,color,
         kind:warm?4:5});});
-    if($('#sug-manual'))$('#sug-manual').onclick=()=>openMobilityList(mode);
+    if($('#sug-manual'))$('#sug-manual').onclick=()=>busy(()=>openMobilityList(mode));
     if($('#sug-add'))$('#sug-add').onclick=()=>{
       const chosenNow=suggestions.filter(sg=>selected.has(sg.def.id));
       if(!chosenNow.length)return;
@@ -1021,7 +1097,8 @@ function openSelector(zone){
         color:KIND_COLOR[+mode===MODE_WARMUP?4:5],
         kind:+mode===MODE_WARMUP?4:5});});};
   draw('');
-  $('#sel-search').oninput=e=>draw(e.target.value);
+  const drawSelBusy=debounce(v=>busy(()=>draw(v),{minMs:0}),BUSY_SEARCH_MS);
+  $('#sel-search').oninput=e=>drawSelBusy(e.target.value);
   $('#sel-create').onclick=()=>openCreateExercise(zone);}
 function addMobilitySegment(zone,def){
   if(!def)return;
@@ -1303,7 +1380,17 @@ function closeModal(){
    Cada entrada con guía resuelve su i con el modo de su
    grupo (p. ej. Sentadillas en Calentamientos usa la guía de
    calentamiento y en Circuito/Metrónomo la de ejercicio). Los
-   propios, si los hay, van aparte al final y no cuentan. */
+   propios, si los hay, van aparte al final y no cuentan.
+   Navegación v4.0.3 por niveles, sin construir las 176 filas al
+   abrir: botones por tipo (con conteo) + buscador global; los
+   tipos grandes (>12: Circuito, Metrónomo, Yoga, Calentamientos
+   y Estiramientos) abren botones de subgrupo por zona muscular
+   y solo al elegir subgrupo se pintan sus filas y muñecos (la
+   animación sigue solo en los visibles). Los tipos pequeños
+   (Cardio, Piscina, Descanso/Genérico) van directos a su lista.
+   El buscador global pinta como máximo 30 resultados. Atrás
+   sube un nivel cada vez (lista → subgrupos → tipos → inicio;
+   desde resultados, limpia la búsqueda). */
 const CATALOG_GROUPS=[
  {id:'cardio',name:'Cardio',color:'#2ECC71'},
  {id:'circuito',name:'Circuito',color:'#F5A623'},
@@ -1314,18 +1401,62 @@ const CATALOG_GROUPS=[
  {id:'piscina',name:'Piscina',color:'#22D3EE'},
  {id:'descanso',name:'Descanso/Genérico',color:'#A7ADB8'},
  {id:'propios',name:'Propios',color:'#A7ADB8'}];
+/* Subgrupos por zona muscular: agrupan los 18 grupos de
+   mobility.js en zonas lógicas para que ningún tipo grande
+   abra con una lista larga ni con 18 botones de 1-3. Cada
+   entrada cae en UN solo subgrupo (su grupo muscular
+   principal: el `group` del catálogo de movilidad en
+   Calentamientos/Estiramientos y el primer músculo primario
+   de MOB.muscles en el resto; las secuencias de yoga van a
+   «Secuencias»), así que los conteos de subgrupo suman el
+   conteo del tipo. El grupo exacto se enseña en cada fila. */
+const CATALOG_SUBGROUPS=[
+ {id:'general',name:'General',muscles:['general']},
+ {id:'cuello-hombros',name:'Cuello y hombros',muscles:['cuello','hombros']},
+ {id:'pecho',name:'Pecho',muscles:['pecho']},
+ {id:'dorsal',name:'Dorsal y espalda alta',muscles:['dorsal']},
+ {id:'brazos-munecas',name:'Brazos y muñecas',
+  muscles:['biceps','triceps','antebrazos-munecas']},
+ {id:'abdomen-lumbar',name:'Abdomen y lumbar',
+  muscles:['abdominales','oblicuos','lumbar']},
+ {id:'gluteos-cadera',name:'Glúteos y cadera',
+  muscles:['gluteos','abductores-cadera','aductores']},
+ {id:'pierna',name:'Cuádriceps e isquios',muscles:['cuadriceps','isquios']},
+ {id:'gemelos-tobillo-pies',name:'Gemelos, tobillo y pies',
+  muscles:['gemelos','tibiales-tobillo','pies']},
+ {id:'secuencias',name:'Secuencias',muscles:[]},
+ {id:'otros',name:'Otros',muscles:[]}];
+const CATALOG_LARGE_MIN=13; // >12 entradas: primero subgrupos
+const CATALOG_SEARCH_MAX=30;
+function catalogSubgroupId(muscleGroupId,setId){
+  if(setId)return 'secuencias';
+  const sub=CATALOG_SUBGROUPS.find(s=>s.muscles.includes(muscleGroupId));
+  return sub?sub.id:'otros';}
 function catalogUniqueCount(){
   return new Set(D.BUILTIN.map(d=>norm(d.name))).size;}
+/* Catálogo cacheado: se construye una vez y solo se rehace si
+   cambian los ejercicios propios (antes se reconstruía entero
+   en cada tecla del buscador). */
+let catalogCache=null,catalogCacheKey=null;
 function catalogGroups(){
+  const key=JSON.stringify(state.custom);
+  if(catalogCache&&catalogCacheKey===key)return catalogCache;
   const groups=CATALOG_GROUPS.slice(0,8).map(g=>({...g,entries:[]}));
   const byId=id=>groups.find(g=>g.id===id);
-  const add=(groupId,name,figureId,mode,kind,setId)=>{
+  const add=(groupId,name,figureId,mode,kind,setId,muscleGroupId)=>{
     const group=byId(groupId),muscles=musclesForName(name);
+    const mainMuscle=muscleGroupId||muscles.primary[0]||null;
+    const subgroupId=catalogSubgroupId(mainMuscle,setId);
+    const subgroup=CATALOG_SUBGROUPS.find(s=>s.id===subgroupId);
     group.entries.push({name,figureId,mode,kind:kind??0,
       hasGuide:!isGenericName(name),
       setId:setId||null,custom:false,groupId,groupName:group.name,
+      muscleGroupId:mainMuscle,
+      muscleGroupName:mainMuscle?muscleGroupName(mainMuscle):'',
+      subgroupId,subgroupName:subgroup?subgroup.name:'',
       color:group.color,alsoIn:[],
-      search:norm([name,group.name,
+      search:norm([name,group.name,subgroup?subgroup.name:'',
+        mainMuscle?muscleGroupName(mainMuscle):'',
         ...[...muscles.primary,...muscles.secondary]
           .map(muscleGroupName)].join(' '))});};
   for(const d of D.BUILTIN){
@@ -1345,9 +1476,9 @@ function catalogGroups(){
       def.id==='sol3'?'silla':'montana-oracion';
     add('yoga',def.name,figure,5,3,def.id);}
   for(const d of MOB.warmups)
-    add('calentamientos',d.name,d.figureId,MODE_WARMUP,4);
+    add('calentamientos',d.name,d.figureId,MODE_WARMUP,4,null,d.group);
   for(const d of MOB.stretches)
-    add('estiramientos',d.name,d.figureId,MODE_STRETCH,5);
+    add('estiramientos',d.name,d.figureId,MODE_STRETCH,5,null,d.group);
   add('descanso','Genérico','generico',1,0);
   // alsoIn: los demás grupos donde aparece el mismo nombre.
   for(const group of groups)for(const entry of group.entries){
@@ -1360,18 +1491,67 @@ function catalogGroups(){
     entry.search=norm(entry.search+' '+entry.tags.join(' '));}
   if(state.custom.length){
     const group={...CATALOG_GROUPS[8],entries:[]};
-    state.custom.forEach(c=>group.entries.push({name:c.name,
-      hasGuide:!isGenericName(c.name),
-      figureId:c.figureId||'generico',kind:clamp(c.kind||0,0,5),
-      mode:c.kind===4?MODE_WARMUP:c.kind===5?MODE_STRETCH:1,
-      setId:null,custom:true,groupId:'propios',groupName:group.name,
-      color:group.color,alsoIn:[],tags:['propio'],
-      search:norm(c.name+' propio '+KIND_NAME[clamp(c.kind||0,0,5)])}));
+    state.custom.forEach(c=>{
+      const mainMuscle=(c.musclesP||[])[0]||
+        musclesForName(c.name).primary[0]||null;
+      const subgroupId=catalogSubgroupId(mainMuscle,null);
+      const subgroup=CATALOG_SUBGROUPS.find(s=>s.id===subgroupId);
+      group.entries.push({name:c.name,
+        hasGuide:!isGenericName(c.name),
+        figureId:c.figureId||'generico',kind:clamp(c.kind||0,0,5),
+        mode:c.kind===4?MODE_WARMUP:c.kind===5?MODE_STRETCH:1,
+        setId:null,custom:true,groupId:'propios',groupName:group.name,
+        muscleGroupId:mainMuscle,
+        muscleGroupName:mainMuscle?muscleGroupName(mainMuscle):'',
+        subgroupId,subgroupName:subgroup?subgroup.name:'',
+        color:group.color,alsoIn:[],tags:['propio'],
+        search:norm([c.name,'propio',KIND_NAME[clamp(c.kind||0,0,5)],
+          mainMuscle?muscleGroupName(mainMuscle):'',
+          ...[...(c.musclesP||[]),...(c.musclesS||[])]
+            .map(muscleGroupName)].join(' '))});});
     groups.push(group);}
+  catalogCache=groups;catalogCacheKey=key;
   return groups;}
 function catalogEntries(){
   return catalogGroups().flatMap(g=>g.entries);}
+/* ¿Tipo grande? Solo esos abren subgrupos; los pequeños van
+   directos a su lista de filas. */
+function catalogIsLarge(group){
+  return !!group&&group.entries.length>=CATALOG_LARGE_MIN;}
+/* Subgrupos de un tipo, en orden de zona y solo los que tienen
+   entradas: partición exacta del tipo (suman su conteo, sin
+   repetir ninguna entrada). */
+function catalogSubgroups(group){
+  if(!group)return [];
+  return CATALOG_SUBGROUPS.map(sub=>({id:sub.id,name:sub.name,
+      color:group.color,groupId:group.id,
+      entries:group.entries.filter(e=>e.subgroupId===sub.id)}))
+    .filter(sub=>sub.entries.length);}
+/* Buscador global: ordena por acierto en el nombre antes que
+   por tipo/músculo y devuelve como máximo `limit` entradas
+   (30 por defecto), sin pintar el resto. */
+function catalogSearch(query,limit=CATALOG_SEARCH_MAX){
+  const q=norm(query);
+  if(!q)return{total:0,entries:[]};
+  const rank=e=>{const n=norm(e.name);
+    if(n.startsWith(q))return 0;
+    if(n.includes(q))return 1;
+    if(norm(e.groupName).includes(q))return 2;
+    return 3;};
+  const hits=catalogEntries()
+    .filter(e=>e.search.includes(q))
+    .map((e,i)=>({e,i,r:rank(e)}))
+    .sort((a,b)=>a.r-b.r||a.i-b.i)
+    .map(x=>x.e);
+  return{total:hits.length,entries:hits.slice(0,Math.max(0,limit))};}
 let catalogRaf=null,catalogQuery='';
+/* Nivel actual del catálogo: sin grupo = botones por tipo (o
+   resultados del buscador global); grupo grande sin subgrupo =
+   botones de subgrupo; con subgrupo (o grupo pequeño) = lista
+   de filas solo de ese ámbito. */
+let catalogNav={groupId:null,subgroupId:null};
+function resetCatalogNav(){
+  catalogNav={groupId:null,subgroupId:null};catalogQuery='';}
 function stopCatalogAnimation(){
   if(catalogRaf)cancelAnimationFrame(catalogRaf);catalogRaf=null;}
 function startCatalogAnimation(){
@@ -1383,6 +1563,7 @@ function startCatalogAnimation(){
     if(view.name!=='catalog'){catalogRaf=null;return;}
     if(now-last>50&&!$('#modal-root').innerHTML){
       last=now;
+      // Solo se animan los muñecos visibles en pantalla.
       document.querySelectorAll('canvas[data-catalog-figure]').forEach(c=>{
         const r=c.getBoundingClientRect();
         if(r.bottom<0||r.top>window.innerHeight)return;
@@ -1391,50 +1572,140 @@ function startCatalogAnimation(){
           c.dataset.color);});}
     catalogRaf=requestAnimationFrame(loop);};
   catalogRaf=requestAnimationFrame(loop);}
+function catalogCurrentGroup(){
+  return catalogGroups().find(g=>g.id===catalogNav.groupId)||null;}
+function catalogCurrentSubgroup(group){
+  if(!group||!catalogNav.subgroupId)return null;
+  return catalogSubgroups(group)
+    .find(s=>s.id===catalogNav.subgroupId)||null;}
+/* Atrás por niveles: lista → subgrupos → tipos → inicio;
+   desde los resultados del buscador, limpia la búsqueda. */
+function catalogBack(){
+  if(catalogNav.subgroupId){catalogNav.subgroupId=null;
+    busy(renderCatalog,{minMs:0});return;}
+  if(catalogNav.groupId){catalogNav.groupId=null;
+    busy(renderCatalog,{minMs:0});return;}
+  if(catalogQuery){catalogQuery='';busy(renderCatalog,{minMs:0});return;}
+  view={name:'home'};render();}
 function renderCatalog(){
   const serie=catalogUniqueCount();
+  const group=catalogCurrentGroup();
+  const subgroup=catalogCurrentSubgroup(group);
+  const title=subgroup?subgroup.name:group?group.name:'Catálogo';
+  const guideHint=`Toca la ${GUIDE_I} de cada ejercicio para ver `+
+    'cómo se hace (el Genérico es solo el muñeco de reserva y no tiene guía).';
+  const subtitle=!group
+    ?`${serie} ejercicios de serie por tipo · solo consulta. `+
+     'Elige un tipo (los grandes se dividen por grupo muscular) '+
+     'o busca en todo el catálogo. Un ejercicio recomendado en '+
+     'dos tipos aparece en ambos («También en…»), así que los '+
+     `conteos por tipo suman más de ${serie}; las 4 secuencias `+
+     'de yoga y el Genérico se listan sin contar en el total.'
+    :subgroup
+    ?`Catálogo › ${esc(group.name)} › ${esc(subgroup.name)} · `+
+     `${subgroup.entries.length} · solo consulta. ${guideHint}`
+    :catalogIsLarge(group)
+    ?`Catálogo › ${esc(group.name)} · ${group.entries.length} · `+
+     'solo consulta. Elige un grupo muscular.'
+    :`Catálogo › ${esc(group.name)} · ${group.entries.length} · `+
+     `solo consulta. ${guideHint}`;
   $('#app').innerHTML=`
    <div class="topbar"><button class="icon-btn" id="back" aria-label="Volver">‹</button>
-   <h2>Catálogo</h2></div>
-   <p class="subtitle">${serie} ejercicios de serie por tipo · solo consulta.
-   Un ejercicio recomendado en dos tipos aparece en ambos grupos
-   («También en…»), así que los conteos por tipo suman más de ${serie};
-   las 4 secuencias de yoga y el Genérico se listan sin contar en el total.
-   Toca la ${GUIDE_I} de cada ejercicio para ver cómo se hace
-   (el Genérico es solo el muñeco de reserva y no tiene guía).</p>
-   <div class="field"><input type="search" id="cat-search" placeholder="Buscar ejercicio, tipo o músculo…" value="${esc(catalogQuery)}"></div>
+   <h2${group?` style="color:${group.color}"`:''}>${esc(title)}</h2></div>
+   <p class="subtitle">${subtitle}</p>
+   ${group?'':`<div class="field"><input type="search" id="cat-search" placeholder="Buscar ejercicio, tipo o músculo…" value="${esc(catalogQuery)}"></div>`}
    <div id="catalog-list"></div>`;
-  $('#back').onclick=()=>{view={name:'home'};render();};
-  $('#cat-search').oninput=e=>{catalogQuery=e.target.value;drawCatalogList();};
-  drawCatalogList();startCatalogAnimation();}
-function drawCatalogList(){
-  const q=norm(catalogQuery),groups=catalogGroups();
-  const entries=groups.flatMap(g=>g.entries);
-  const shown=entries.filter(e=>!q||e.search.includes(q));
-  let html=q?`<p class="muted small">${shown.length} de ${entries.length} entradas</p>`:'';
-  for(const group of groups){
-    const list=shown.filter(e=>e.groupId===group.id);
-    if(!list.length)continue;
-    const total=group.entries.length;
-    html+=`<div class="sel-group" style="color:${group.color}">${esc(group.name.toUpperCase())} · ${q?list.length+'/'+total:total}</div>`;
-    html+=list.map(e=>{const idx=entries.indexOf(e);
-      const inner=`<canvas data-catalog-figure="${e.figureId}" data-kind="${e.kind}" data-color="${e.color}"></canvas>
+  $('#back').onclick=catalogBack;
+  const search=$('#cat-search');
+  if(search){
+    const drawSearchBusy=debounce(
+      ()=>busy(drawCatalogContent,{minMs:0}),BUSY_SEARCH_MS);
+    search.oninput=e=>{catalogQuery=e.target.value;drawSearchBusy();};}
+  drawCatalogContent();}
+/* Pinta solo el nivel actual: botones sin muñecos en los
+   niveles de tipo/subgrupo y filas (con muñeco) solo en la
+   lista elegida o en los resultados acotados del buscador. */
+function drawCatalogContent(){
+  const box=$('#catalog-list');if(!box)return;
+  const group=catalogCurrentGroup();
+  const subgroup=catalogCurrentSubgroup(group);
+  let html='',rowEntries=null;
+  if(!group&&norm(catalogQuery)){
+    const found=catalogSearch(catalogQuery);
+    rowEntries=found.entries;
+    html=found.total
+      ?`<p class="muted small">${found.total} resultado${found.total===1?'':'s'} `+
+       'en todo el catálogo'+
+       (found.entries.length<found.total
+         ?` · mostrando ${found.entries.length}, afina la búsqueda para ver el resto`:'')+
+       '</p>'+catalogRowsHtml(rowEntries,true)
+      :'<p class="muted">Sin resultados.</p>';
+  }else if(!group){
+    html=`<button class="catalog-type-btn" id="btn-templates"
+       style="border-color:var(--green)"
+       aria-label="Plantillas por objetivo: Surf, Correr 5K y Movilidad de cadera">
+      <span class="cat-dot" style="background:var(--green)"></span>
+      <span class="grow"><b>Plantillas por objetivo</b>
+      <div class="muted small">Surf · Correr 5K · Movilidad de cadera · 4 semanas × 3 sesiones · ${esc(templatesProgressSummary())}</div></span>
+      <span class="chev">›</span></button>`+
+     catalogGroups().map(g=>`
+     <button class="catalog-type-btn" data-cat-group="${g.id}"
+       style="border-color:${g.color}"
+       aria-label="${esc(g.name)}, ${g.entries.length} ejercicios">
+      <span class="cat-dot" style="background:${g.color}"></span>
+      <span class="grow"><b>${esc(g.name)}</b>
+      <div class="muted small">${g.entries.length} ejercicios · ${
+        catalogIsLarge(g)?'por grupo muscular':'lista directa'}</div></span>
+      <span class="chev">›</span></button>`).join('');
+  }else if(catalogIsLarge(group)&&!subgroup){
+    html='<div class="catalog-sub-grid">'+catalogSubgroups(group).map(s=>`
+     <button class="catalog-sub-btn" data-cat-subgroup="${s.id}"
+       style="border-color:${group.color}"
+       aria-label="${esc(s.name)}, ${s.entries.length} ejercicios">
+      <b>${esc(s.name)}</b>
+      <span class="cat-count" style="color:${group.color}">${s.entries.length}</span>
+     </button>`).join('')+'</div>';
+  }else{
+    rowEntries=subgroup?subgroup.entries:group.entries;
+    html=catalogRowsHtml(rowEntries,false);
+  }
+  box.innerHTML=html;
+  const tplBtn=$('#btn-templates');
+  if(tplBtn)tplBtn.onclick=()=>{view={name:'templates'};render();};
+  document.querySelectorAll('[data-cat-group]').forEach(b=>b.onclick=()=>{
+    busy(()=>{catalogNav={groupId:b.dataset.catGroup,subgroupId:null};
+      catalogQuery='';renderCatalog();});});
+  document.querySelectorAll('[data-cat-subgroup]').forEach(b=>b.onclick=()=>{
+    busy(()=>{catalogNav.subgroupId=b.dataset.catSubgroup;
+      renderCatalog();});});
+  if(rowEntries)bindCatalogRows(rowEntries);
+  // Sin filas no hay muñecos que animar.
+  if(document.querySelectorAll('canvas[data-catalog-figure]').length)
+    startCatalogAnimation();
+  else stopCatalogAnimation();}
+function catalogRowsHtml(entries,showGroup){
+  return entries.map((e,idx)=>{
+    const bits=e.hasGuide===false
+      ?['Muñeco de reserva · sin guía']
+      :[...(showGroup?[e.groupName]:[]),
+        ...(e.muscleGroupName?[e.muscleGroupName]:[]),...e.tags];
+    const inner=`<canvas data-catalog-figure="${e.figureId}" data-kind="${e.kind}" data-color="${e.color}"></canvas>
       <span class="grow"><b>${esc(e.name)}</b>
-      ${e.hasGuide===false?'<div class="muted small">Muñeco de reserva · sin guía</div>'
-        :e.tags.length?`<div class="muted small">${esc(e.tags.join(' · '))}</div>`:''}</span>`;
-      return `<div class="sel-item">${e.hasGuide===false
-        ?`<div class="sel-main" aria-disabled="true">${inner}</div>`
-        :`<button class="sel-main" data-cat="${idx}">${inner}</button>
+      ${bits.length?`<div class="muted small">${esc(bits.join(' · '))}</div>`:''}</span>`;
+    return `<div class="sel-item">${e.hasGuide===false
+      ?`<div class="sel-main" aria-disabled="true">${inner}</div>`
+      :`<button class="sel-main" data-cat="${idx}">${inner}</button>
       <button class="icon-btn small guide-btn" data-cat-guide="${idx}" aria-label="Información de ${esc(e.name)}">${GUIDE_I}</button>`}
       </div>`;}).join('');}
-  $('#catalog-list').innerHTML=html||'<p class="muted">Sin resultados.</p>';
+function bindCatalogRows(entries){
   document.querySelectorAll('canvas[data-catalog-figure]').forEach(c=>
     drawFigure(c,c.dataset.catalogFigure,
       staticTFor(c.dataset.catalogFigure),c.dataset.color));
   const open=e=>{if(!e||e.hasGuide===false||isGenericName(e.name))return;
     openGuide(e.name,{mode:e.mode,setId:e.setId,
     figureId:e.figureId,kind:e.kind,color:e.color,
-    subtitle:e.groupName+(e.tags.length?' · '+e.tags.join(' · '):'')});};
+    subtitle:[e.groupName,e.muscleGroupName,...e.tags]
+      .filter(Boolean).join(' · ')});};
   document.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{
     const e=entries[+b.dataset.cat];if(e)open(e);});
   document.querySelectorAll('[data-cat-guide]').forEach(b=>b.onclick=()=>{
@@ -1457,6 +1728,133 @@ function speak(text){
   try{const u=new SpeechSynthesisUtterance(text);u.lang='es-ES';u.rate=1.02;
     const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('es'));
     if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+/* Narración de posturas de yoga (v4.0.3), espejo del motor
+   compartido YogaNarration: pasos de la guía i repartidos por la
+   permanencia, espejados en el lado izquierdo, con silencio antes
+   del cambio y sin pisar anuncio ni respiración. En posturas
+   cortas se resume u omite (<14 s solo el nombre). */
+const NARRATION_MIN_MS=14000,NARRATION_TAIL_MS=3000,
+  NARRATION_GAP_MS=1500,NARRATION_MAX_LATE_MS=5000;
+function narrationEstimateMs(text){return 350+String(text||'').length*72;}
+function narrationMirror(text){
+  return String(text||'').replace(
+    /\b(derechas|derecha|derechos|derecho|izquierdas|izquierda|izquierdos|izquierdo|diestras|diestra|diestros|diestro|zurdas|zurda|zurdos|zurdo)\b/gi,
+    word=>{
+      const low=word.toLowerCase();let swapped;
+      if(low.startsWith('derech'))swapped='izquierd'+low.slice(6);
+      else if(low.startsWith('izquierd'))swapped='derech'+low.slice(8);
+      else if(low.startsWith('diestr'))swapped='zurd'+low.slice(6);
+      else swapped='diestr'+low.slice(4);
+      if(word.length>1&&word===word.toUpperCase())return swapped.toUpperCase();
+      if(word[0]===word[0].toUpperCase())
+        return swapped[0].toUpperCase()+swapped.slice(1);
+      return swapped;});}
+function narrationTryFit(texts,side,start,window,idx){
+  if(!texts||!texts.length)return null;
+  const picked=(idx||texts.map((_,i)=>i)).map(i=>({step:i,
+    text:side===1?narrationMirror(texts[i]):texts[i]}));
+  const est=picked.map(c=>narrationEstimateMs(c.text));
+  const speech=est.reduce((a,b)=>a+b,0);
+  if(speech+NARRATION_GAP_MS*(picked.length-1)>window)return null;
+  const gap=picked.length>1?(window-speech)/(picked.length-1):0;
+  let at=start;
+  return picked.map((c,i)=>{const cue={atMs:at,estMs:est[i],
+    stepIndex:c.step,text:c.text};at+=est[i]+gap;return cue;});}
+function narrationPlan(guide,side,durationMs,announceMs,inhaleSec,exhaleSec){
+  if(!guide||durationMs<NARRATION_MIN_MS)return [];
+  const start=Math.max(2000,announceMs+700);
+  const endLimit=durationMs-NARRATION_TAIL_MS,window=endLimit-start;
+  if(window<5000)return [];
+  let cues=null;
+  for(const texts of [guide.steps,guide.shortSteps]){
+    cues=narrationTryFit(texts,side,start,window,null);
+    if(cues)break;}
+  if(!cues){
+    const short=guide.shortSteps||[];
+    for(let k=short.length-1;k>=2&&!cues;k--){
+      const idx=Array.from({length:k},
+        (_,i)=>Math.round(i*(short.length-1)/(k-1)));
+      cues=narrationTryFit(short,side,start,window,idx);}
+    if(!cues)cues=narrationTryFit(short,side,start,window,[0]);}
+  if(!cues)return [];
+  // Ningún paso arranca pegado a un cambio inhala/exhala.
+  if(inhaleSec>0&&exhaleSec>0){
+    const cycle=(inhaleSec+exhaleSec)*1000,inhaleMs=inhaleSec*1000;
+    cues.forEach((cue,i)=>{
+      const limit=i+1<cues.length?cues[i+1].atMs-NARRATION_GAP_MS:endLimit;
+      for(let guard=0;guard<4;guard++){
+        const base=Math.floor(cue.atMs/cycle)*cycle;
+        const bounds=[base,base+inhaleMs,base+cycle,base+cycle+inhaleMs];
+        const boundary=bounds.reduce((a,b)=>
+          Math.abs(b-cue.atMs)<Math.abs(a-cue.atMs)?b:a,bounds[0]);
+        if(cue.atMs<boundary-900||cue.atMs>boundary+350)break;
+        const after=boundary+450;
+        if(after+cue.estMs<=limit)cue.atMs=after;
+        else{
+          const before=boundary-900-cue.estMs;
+          const floor=i>0?cues[i-1].atMs+cues[i-1].estMs+NARRATION_GAP_MS:0;
+          if(before>=floor&&before!==cue.atMs)cue.atMs=before;else break;}}});}
+  return cues;}
+function narrationReset(cues){
+  if(session)session.narration={cues:cues||[],next:0,speaking:null,
+    done:false,refire:false};}
+function setupNarration(announced){
+  const s=currentStep();
+  if(!s||s.isTransition||(s.mode!==4&&s.mode!==5)){
+    narrationReset([]);return;}
+  narrationReset(narrationPlan(yogaGuide(s.exercise),s.side,
+    (s.seconds||0)*1000,narrationEstimateMs(announced),
+    s.mode===4?(session.workout.inhale??4):0,
+    s.mode===4?(session.workout.exhale??6):0));}
+function narrationBusy(){
+  try{return 'speechSynthesis' in window&&
+    (speechSynthesis.speaking||speechSynthesis.pending);}catch(e){return false;}}
+function speakNarration(text){
+  const n=session&&session.narration;
+  if(!state.settings.voice||!('speechSynthesis' in window)){
+    if(n)n.done=true;return;}
+  try{const u=new SpeechSynthesisUtterance(text);u.lang='es-ES';u.rate=1.02;
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('es'));
+    if(v)u.voice=v;
+    // Sin cancel(): la narración nunca corta el anuncio; espera detrás.
+    u.onend=u.onerror=()=>{if(n)n.done=true;};
+    speechSynthesis.speak(u);}catch(e){if(n)n.done=true;}}
+function tickNarration(){
+  if(!session||session.paused||!state.settings.yogaNarration)return;
+  const s=currentStep(),n=session.narration;
+  if(!s||!n||s.isTransition||(s.mode!==4&&s.mode!==5))return;
+  const elapsed=stepElapsed()*1000;
+  if(n.refire&&n.speaking){
+    if(narrationBusy())return;
+    n.refire=false;n.done=false;speakNarration(n.speaking.text);return;}
+  while(n.next<n.cues.length){
+    const cue=n.cues[n.next];
+    if(elapsed<cue.atMs)return;
+    if(elapsed>cue.atMs+NARRATION_MAX_LATE_MS){n.next++;continue;}
+    if(narrationBusy())return;
+    n.next++;n.speaking=cue;n.done=false;
+    speakNarration(cue.text);return;}}
+function narrationCurrentText(){
+  if(!session||!state.settings.yogaNarration)return '';
+  const s=currentStep(),n=session.narration;
+  if(!s||!n||!n.speaking||s.isTransition)return '';
+  return stepElapsed()*1000>=n.speaking.atMs?n.speaking.text:'';}
+function toggleNarration(){
+  state.settings.yogaNarration=!state.settings.yogaNarration;save();
+  const n=session&&session.narration;
+  if(!state.settings.yogaNarration){
+    if(n&&n.speaking&&!n.done){
+      try{speechSynthesis.cancel();}catch(e){}}
+    if(n){n.speaking=null;n.done=false;n.refire=false;}
+  }else if(session&&!session.paused&&n){
+    // Activar a mitad: decir ya el paso del tramo actual.
+    const elapsed=stepElapsed()*1000;let idx=-1;
+    n.cues.forEach((cue,i)=>{if(cue.atMs<=elapsed)idx=i;});
+    if(idx>=n.next){
+      n.next=idx+1;n.speaking=n.cues[idx];n.done=false;n.refire=false;
+      if(narrationBusy()&&state.settings.voice)n.refire=true;
+      else speakNarration(n.speaking.text);}}
+  if(view.name==='session')renderSession();}
 async function requestWake(){
   if(!state.settings.wake||!('wakeLock' in navigator))return;
   try{wakeLock=await navigator.wakeLock.request('screen');}catch(e){}}
@@ -1484,11 +1882,12 @@ function announceStep(first=false){
     (s.sideText?', '+s.sideText:'')+breathText(s,true);
   else text=s.exercise+(s.sideText?', '+s.sideText:'')+
     (s.alternates?', alterna':'')+(s.mode===2?', '+fmtMeters(s.meters):'');
-  if(first||s.phase!==session.lastPhase)speak(phase+'. '+text);
-  else speak(text);
+  const spoken=(first||s.phase!==session.lastPhase)?phase+'. '+text:text;
+  speak(spoken);
   session.lastPhase=s.phase;session.lastWholeSec=null;session.lastTempoKey=null;
   if(s.mode===MODE_STRETCH){beep(1046,0.1);beep(1046,0.1,0.16);}
-  else beep(s.mode===MODE_WARMUP?740:s.phase===2?1046:880,0.14);}
+  else beep(s.mode===MODE_WARMUP?740:s.phase===2?1046:880,0.14);
+  setupNarration(spoken);}
 function breathText(s,forVoice=false){
   if(s.breath==='IN')return forVoice?', inhala':'INHALA';
   if(s.breath==='EX')return forVoice?', exhala':'EXHALA';
@@ -1506,6 +1905,9 @@ function renderSession(){
     s.mode===MODE_STRETCH?STRETCH_COLOR:sec.color;
   $('#app').innerHTML=`<div class="session">
    <div class="topbar"><h2 style="text-align:left">${esc(w.name)}</h2>
+   ${session.steps.some(x=>x.mode===4||x.mode===5)
+     ?`<button class="narration-btn ${state.settings.yogaNarration?'on':''}" id="btn-narration"
+       aria-label="Narración de la postura ${state.settings.yogaNarration?'activada':'desactivada'}">NARRACIÓN ${state.settings.yogaNarration?'●':'○'}</button>`:''}
    ${isGenericName(s.isTransition?s.segment.exercise:s.exercise)?''
      :`<button class="icon-btn guide-btn" id="s-guide" aria-label="Información de ${esc(s.isTransition?'Transición':s.exercise)}">${GUIDE_I}</button>`}</div>
    <div style="font-weight:900;color:${phaseColor};letter-spacing:.05em">${phaseName}${s.phase===1&&s.seriesTotal>1?' · SERIE '+s.series+' DE '+s.seriesTotal:''}</div>
@@ -1521,6 +1923,7 @@ function renderSession(){
    <div class="muted" id="step-sub">${esc(stepSubtitle(s))}</div>
    <div class="big-time" id="big-time">${s.mode===2?fmtMeters(s.meters):fmtClock(s.seconds)}</div>
    <div class="next" id="next-line">${next?'Siguiente: '+esc(nextLabel(next))+(next.phase!==s.phase?' · '+['Inicio','Principal','Final'][next.phase]:''):'Último bloque'}</div>
+   <div class="narration-line" id="narration-line"></div>
    <div class="progress"><div id="total-progress" style="background:${sec.color}"></div></div>
    <div class="muted small" id="gps-line"></div>
    <div class="controls">
@@ -1532,6 +1935,7 @@ function renderSession(){
    <p class="muted small" style="margin-top:18px">En iPhone mantén GetReady visible: si bloqueas la pantalla,
    iOS puede pausar la voz y el temporizador.</p></div>`;
   $('#btn-pause').onclick=()=>session.paused?resumeSession():pauseSession();
+  if($('#btn-narration'))$('#btn-narration').onclick=()=>toggleNarration();
   $('#btn-stop').onclick=()=>finishSession(false);
   if($('#btn-complete'))$('#btn-complete').onclick=()=>advanceStep();
   if($('#s-guide'))$('#s-guide').onclick=()=>openStepGuide(s,w);
@@ -1596,6 +2000,11 @@ function updateSessionUi(){
   const total=session.steps.reduce((a,x)=>a+(x.seconds||0),0);
   const done=session.steps.slice(0,session.index).reduce((a,x)=>a+(x.seconds||0),0)+Math.min(elapsed,s.seconds||0);
   const bar=$('#total-progress');if(bar)bar.style.width=clamp(done/Math.max(1,total)*100,0,100)+'%';
+  const narrationLine=$('#narration-line');
+  if(narrationLine){
+    const text=narrationCurrentText();
+    narrationLine.textContent=text;
+    narrationLine.style.display=text?'block':'none';}
   const gps=$('#gps-line');
   if(gps&&s.mode===2)gps.textContent=session.distance.error?session.distance.error:
     'GPS: '+fmtMeters(session.distance.meters)+' de '+fmtMeters(s.meters)+' · si no avanza, toca ✓ Completar';}
@@ -1613,6 +2022,7 @@ function tickSession(){
         session.lastWholeSec=remain;beep(660,0.09);}
       if(s.mode===3){const ts=tempoState(s,elapsed);
         if(ts.key!==session.lastTempoKey){session.lastTempoKey=ts.key;beep(980,0.07);}}
+      tickNarration();
       updateSessionUi();
       if(s.mode===2){if(session.distance.meters>=(s.meters||0)&&s.meters>0)advanceStep();}
       else if(elapsed>=(s.seconds||0))advanceStep();
@@ -1636,6 +2046,8 @@ function advanceStep(){
 function pauseSession(silent=false){
   if(!session||session.paused)return;
   session.paused=true;session.pausedAt=performance.now();stopGps();
+  const n=session.narration;
+  if(n&&n.speaking&&!n.done)n.refire=true;
   try{speechSynthesis.cancel();}catch(e){}
   if(view.name==='session')renderSession();
   if(!silent)toast('Sesión en pausa.');}
@@ -1656,6 +2068,8 @@ function finishSession(completed){
   stopGps();releaseWake();stopSessionLoops();
   try{speechSynthesis.cancel();}catch(e){}
   if(completed){beep(880,0.15);beep(1174,0.2,0.18);speak('Entrenamiento completado');}
+  const tplRef=w.templateRef||null;
+  const tplMarked=completed&&tplRef?markTemplateDone(tplRef,true):false;
   session=null;view={name:'summary'};
   $('#app').innerHTML=`<div class="session">
     <div class="big-name" style="color:${D.SECTIONS[w.section].color}">${completed?'¡COMPLETADO!':'SESIÓN TERMINADA'}</div>
@@ -1668,9 +2082,13 @@ function finishSession(completed){
       ${mobTotals[6].count||mobTotals[6].seconds?`<div class="kv"><span style="color:${WARMUP_COLOR}">Calentamientos</span><b>${mobTotals[6].count} bloque(s) · ${fmtClock(mobTotals[6].seconds)}</b></div>`:''}
       ${mobTotals[7].count||mobTotals[7].seconds?`<div class="kv"><span style="color:${STRETCH_COLOR}">Estiramientos</span><b>${mobTotals[7].count} bloque(s) · ${fmtClock(mobTotals[7].seconds)}</b></div>`:''}
     </div>
+    ${tplMarked?'<p class="muted">Sesión de plantilla marcada como hecha.</p>':''}
     <button class="primary" id="again" style="background:${D.SECTIONS[w.section].color}">REPETIR</button>
+    ${tplRef?'<button class="secondary" id="to-template">Ver la plantilla</button>':''}
     <button class="secondary" id="home">Volver al inicio</button></div>`;
   $('#again').onclick=()=>startSession(w);
+  if($('#to-template'))$('#to-template').onclick=()=>{
+    view={name:'template',templateId:tplRef.templateId,week:tplRef.week};render();};
   $('#home').onclick=()=>{view={name:'home'};render();};}
 // GPS (solo con la app visible y permiso concedido)
 function haversine(a,b){const R=6371000,toRad=x=>x*Math.PI/180;
@@ -1701,6 +2119,846 @@ document.addEventListener('visibilitychange',()=>{
     pauseSession(true);toast('Pausado al salir de GetReady. Toca ▶ para seguir.');}
   else if(!document.hidden&&session&&!session.paused)requestWake();});
 
+// ---------- plantillas por objetivo (v4.1, bajo Catálogo) ----------
+/* Contenido aprobado por Jorge en las láminas detalladas
+   (plantillas-v41-contenido*.png): 3 plantillas × 4 semanas ×
+   3 sesiones (A/B/C), con calentamientos de Inicio y
+   estiramientos de Final con nombre y dosis. Cada sesión se
+   materializa como un entrenamiento normal editable (copia):
+   editarla o guardarla como favorito no rompe la plantilla.
+   Las sesiones llevan transition:0 y mobilityTransitionSec:0
+   para que el total calculado sea el de la lámina, sin
+   transiciones añadidas; donde la aritmética de la lámina era
+   aproximada (Cadera y el Saludo al sol 2 de Surf C) manda el
+   total calculado por la app con las dosis exactas.
+   El progreso (sesiones hechas) se guarda en local
+   (state.templateProgress) y viaja en la copia JSON. */
+const tplTime=(exercise,value)=>({exercise,value,mode:1});
+const tplYoga=(exercise,value,sides)=>({exercise,value,mode:4,yogaSides:sides});
+const tplMob=(mode,id,value,sides)=>{
+  const def=mobilityDefByIdOrName(mode,id);
+  const seg={exercise:def.name,value,mode,mob:def.id};
+  if(sides!==undefined)seg.mSides=sides;
+  return seg;};
+const tplWarm=(id,value,sides)=>tplMob(MODE_WARMUP,id,value,sides);
+const tplStretch=(id,value,sides)=>tplMob(MODE_STRETCH,id,value,sides);
+const SURF_WEEKS=[{rounds:4,rest:60},{rounds:5,rest:60},
+  {rounds:5,rest:45},{rounds:6,rest:45}];
+const run5kStart=()=>[tplTime('Andar',180),tplWarm('tobillo-contra-la-pared',20),
+  tplWarm('elevacion-de-talones',20),tplWarm('skipping',20),
+  tplWarm('zancada-baja',20)];
+const run5kEnd=()=>[tplTime('Andar',120),
+  tplStretch('gemelo-en-pared-pierna-recta',30),
+  tplStretch('soleo-en-pared-rodilla-flexionada',30),
+  tplStretch('pinza',45),tplStretch('talon-al-gluteo-de-pie',30),
+  tplStretch('paloma',30)];
+const RUN5K_A=[{n:6,run:120,walk:60},{n:6,run:180,walk:60},
+  {n:5,run:240,walk:60},{n:4,run:360,walk:60}];
+const RUN5K_B=[900,1080,1320,1500];
+const RUN5K_C=[{n:5,run:240,walk:60},{n:5,run:300,walk:60},
+  {n:4,run:480,walk:60},null]; // S4: 30 min continuos o 5 km
+/* Cadera A/B: S1 1 vuelta, S2 +15 s/postura, S3 2 vueltas
+   cortas de 30 s, S4 2 vueltas. */
+function hipRoundsBuild(base,week){
+  if(week===1)return{segments:base.map(s=>({...s})),rounds:1};
+  if(week===2)return{segments:base.map(s=>({...s,value:s.value+15})),rounds:1};
+  if(week===3)return{segments:base.map(s=>({...s,value:30})),rounds:2};
+  return{segments:base.map(s=>({...s})),rounds:2};}
+const TEMPLATES=[
+ {id:'surf',name:'Surf',short:'Surf',title:'Surf: remada y pop-up',
+  desc:'Remada, pop-up y movilidad',color:'#2DD4BF',
+  figure:'caida-postura-surf',section:1,type:0,
+  sessions:[
+   {letter:'A',title:'Remada y pop-up',
+    detail:{inicio:'Círculos de brazos 20 s · Flexión escapular 30 s (8-10 reps) · Rotación torácica 20 s/lado · Muñecas en cuadrupedia 20 s = 1:50',
+     principal:'Remada boca abajo 40 s (12-15 reps) · Pop-up 30 s (6-8 reps) · Remo con mochila 40 s (10-12 reps) · Flexiones 30 s (8-12 reps) · Plancha con toques de hombro 30 s (16 toques) · Descanso según semana',
+     final:'Dorsal en pared 30 s/lado · Brazo cruzado al pecho 30 s/lado · Mano tras la cabeza 30 s/lado · Cobra 30 s · Niño 45 s · Muñecas en cuadrupedia 20 s = 4:35'},
+    build:week=>{const p=SURF_WEEKS[week-1];return{rounds:p.rounds,
+     start:[tplWarm('circulos-de-brazos',20),tplWarm('flexion-escapular',30),
+       tplWarm('rotacion-toracica',20),tplWarm('munecas-en-cuadrupedia',20)],
+     segments:[tplTime('Remada boca abajo',40),tplTime('Pop-up',30),
+       tplTime('Remo con mochila a una mano',40),tplTime('Flexiones',30),
+       tplTime('Plancha con toques de hombro',30),tplTime('Descanso',p.rest)],
+     end:[tplStretch('dorsal-en-pared',30),tplStretch('brazo-cruzado-al-pecho',30),
+       tplStretch('mano-tras-la-cabeza',30),tplStretch('cobra',30),
+       tplStretch('nino',45),tplStretch('munecas-en-cuadrupedia',20)]};}},
+   {letter:'B',title:'Piernas y postura',
+    detail:{inicio:'Marcha en sitio 30 s · Círculos de cadera 20 s · Sentadillas 30 s (12-15 reps) · Zancada baja 20 s/lado · Tobillo contra la pared 20 s/lado = 2:40',
+     principal:'Sentadilla dividida 30 s/lado (8-10 reps/lado) · Peso muerto a una pierna 30 s/lado (8 reps/lado) · Caída a postura de surf 30 s (6-8 reps) · Puente de glúteo 40 s (12-15 reps) · Elevación de talones 30 s (15 reps) · Descanso según semana',
+     final:'Paloma 30 s/lado · Zancada baja 30 s/lado · Pinza 45 s · Gemelo en pared 30 s/lado · Figura 4 tumbado 30 s/lado · Guirnalda 45 s = 5:30'},
+    build:week=>{const p=SURF_WEEKS[week-1];return{rounds:p.rounds,
+     start:[tplWarm('marcha-en-sitio',30),tplWarm('circulos-de-cadera-de-pie',20,0),
+       tplWarm('sentadillas',30),tplWarm('zancada-baja',20),
+       tplWarm('tobillo-contra-la-pared',20)],
+     segments:[tplTime('Sentadilla dividida',30),tplTime('Sentadilla dividida',30),
+       tplTime('Peso muerto a una pierna',30),tplTime('Peso muerto a una pierna',30),
+       tplTime('Caída a postura de surf',30),tplTime('Puente de glúteo',40),
+       tplTime('Elevación de talones',30),tplTime('Descanso',p.rest)],
+     end:[tplStretch('paloma',30),tplStretch('zancada-baja',30),
+       tplStretch('pinza',45),tplStretch('gemelo-en-pared-pierna-recta',30),
+       tplStretch('figura-4-tumbado',30),tplStretch('guirnalda',45)]};}},
+   {letter:'C',title:'Motor y movilidad',
+    detail:{inicio:'Saludo al sol 2, 1 vuelta · Gato-vaca 30 s · Rotación torácica 20 s/lado',
+     principal:'Escaladores 30 s (20-30 reps) · Burpees 30 s (6-8 reps) · Hollow body 30 s · Dead bug 40 s (10 reps) · Zancada con rotación 30 s/lado (6 reps/lado) · Descanso según semana',
+     final:'Niño 45 s · Torsión tumbado 30 s/lado · Rodillas al pecho 45 s · Dorsal en pared 30 s/lado · Perro boca abajo 45 s = 4:15'},
+    build:week=>{const p=SURF_WEEKS[week-1];return{rounds:p.rounds,
+     start:[segYogaSet('sol2',1,8),tplWarm('gato-vaca',30),
+       tplWarm('rotacion-toracica',20)],
+     segments:[tplTime('Escaladores',30),tplTime('Burpees',30),
+       tplTime('Hollow body',30),tplTime('Dead bug',40),
+       tplTime('Zancada con rotación',30),tplTime('Zancada con rotación',30),
+       tplTime('Descanso',p.rest)],
+     end:[tplStretch('nino',45),tplStretch('torsion-tumbado',30),
+       tplStretch('rodillas-al-pecho',45),tplStretch('dorsal-en-pared',30),
+       tplStretch('perro-boca-abajo',45)]};}}]},
+ {id:'correr-5k',name:'Correr 5K',short:'5K',title:'Correr 5K',
+  desc:'Progresión correr/andar semana a semana',color:'#F5A623',
+  figure:'correr',section:0,type:0,
+  sessions:[
+   {letter:'A',title:'Intervalos',
+    detail:{inicio:'Andar 3 min · Tobillo contra la pared 20 s/lado · Elevación de talones 20 s (15 reps) · Skipping 20 s · Zancada baja 20 s/lado = 5:00',
+     principal:week=>{const p=RUN5K_A[week-1];
+       return 'Correr/andar por tiempo (sin ritmo impuesto): '+p.n+'×('+
+         fmtClock(p.run)+' correr / '+fmtClock(p.walk)+' andar)';},
+     final:'Andar 2 min · Gemelo en pared 30 s/lado · Sóleo en pared 30 s/lado · Pinza 45 s · Talón al glúteo de pie 30 s/lado · Paloma 30 s/lado = 6:45'},
+    build:week=>{const p=RUN5K_A[week-1];return{rounds:p.n,
+     start:run5kStart(),
+     segments:[tplTime('Correr',p.run),tplTime('Andar',p.walk)],
+     end:run5kEnd()};}},
+   {letter:'B',title:'Suave continuo',
+    detail:{inicio:'Igual que A = 5:00',
+     principal:week=>'Correr continuo a ritmo conversacional: '+
+       fmtClock(RUN5K_B[week-1]),
+     final:'Igual que A = 6:45'},
+    build:week=>({rounds:1,start:run5kStart(),
+     segments:[tplTime('Correr',RUN5K_B[week-1])],end:run5kEnd()})},
+   {letter:'C',title:'Larga',
+    detail:{inicio:'Igual que A = 5:00',
+     principal:week=>{const p=RUN5K_C[week-1];
+       return p?'Correr/andar largo: '+p.n+'×('+fmtClock(p.run)+
+         ' correr / '+fmtClock(p.walk)+' andar)'
+         :'30 min continuos o 5 km (edita la copia a distancia GPS si prefieres los 5 km)';},
+     final:'Igual que A = 6:45'},
+    build:week=>{const p=RUN5K_C[week-1];
+     return p?{rounds:p.n,start:run5kStart(),
+       segments:[tplTime('Correr',p.run),tplTime('Andar',p.walk)],
+       end:run5kEnd()}
+      :{rounds:1,start:run5kStart(),
+       segments:[tplTime('Correr',1800)],end:run5kEnd()};}}]},
+ {id:'cadera',name:'Movilidad de cadera',short:'Cadera',
+  title:'Movilidad de cadera',
+  desc:'Apertura, rotación y control · respiración inhala 4 · exhala 6',
+  color:'#9D7BFF',figure:'cadera-90-90',section:3,type:2,
+  sessions:[
+   {letter:'A',title:'Apertura',
+    detail:{inicio:'Gato-vaca 30 s · Cadera 90/90 30 s · Círculos de cadera de pie 20 s = 1:20',
+     principal:'Cadera 90/90 60 s · Paloma 45 s/lado · Guirnalda 45 s · Zancada baja 45 s/lado · Diosa 45 s (8 reps lentas) = 5:30/vuelta',
+     final:'Figura 4 tumbado 30 s/lado · Plantas juntas sentado 45 s · Niño 45 s = 2:30'},
+    build:week=>{const p=hipRoundsBuild([
+       tplYoga('Cadera 90/90',60,0),tplYoga('Paloma',45,1),
+       tplYoga('Guirnalda',45,0),tplYoga('Zancada baja',45,1),
+       tplYoga('Diosa',45,0)],week);
+     return{rounds:p.rounds,
+      start:[tplWarm('gato-vaca',30),tplWarm('cadera-90-90',30),
+        tplWarm('circulos-de-cadera-de-pie',20,0)],
+      segments:p.segments,
+      end:[tplStretch('figura-4-tumbado',30),
+        tplStretch('plantas-juntas-sentado',45),tplStretch('nino',45)]};}},
+   {letter:'B',title:'Rotación y control',
+    detail:{inicio:'Gato-vaca 30 s · Rotación torácica 20 s/lado · Cadera 90/90 30 s = 1:40',
+     principal:'Cadera 90/90 60 s · Guerrero I 40 s/lado · Zancada lateral 40 s/lado (6 reps/lado) · Árbol 40 s/lado · Torsión tumbado 45 s/lado',
+     final:'Paloma 30 s/lado · Plantas juntas sentado 45 s · Niño 45 s = 2:30'},
+    build:week=>{const p=hipRoundsBuild([
+       tplYoga('Cadera 90/90',60,0),tplYoga('Guerrero I',40,1),
+       tplYoga('Zancada lateral',40,1),tplYoga('Árbol',40,1),
+       tplYoga('Torsión tumbado',45,1)],week);
+     return{rounds:p.rounds,
+      start:[tplWarm('gato-vaca',30),tplWarm('rotacion-toracica',20),
+        tplWarm('cadera-90-90',30)],
+      segments:p.segments,
+      end:[tplStretch('paloma',30),tplStretch('plantas-juntas-sentado',45),
+        tplStretch('nino',45)]};}},
+   {letter:'C',title:'Suave / noche',
+    detail:{inicio:'Respiración inhala 4 · exhala 6, 1 min · Gato-vaca 30 s = 1:30',
+     principal:'Saludo a la luna · Niño 60 s · Figura 4 tumbado 45 s/lado · Plantas juntas sentado 60 s · Torsión tumbado 45 s/lado',
+     final:'Rodillas al pecho 45 s · Niño 60 s = 1:45'},
+    build:week=>{
+     const delta=week===1?0:week===4?60:15;
+     return{rounds:1,
+      start:[tplYoga('Respiración',60,0),tplWarm('gato-vaca',30)],
+      segments:[segYogaSet('luna',week>=3?2:1,8),
+        tplYoga('Niño',60+delta,0),tplYoga('Figura 4 tumbado',45+delta,1),
+        tplYoga('Plantas juntas sentado',60+delta,0),
+        tplYoga('Torsión tumbado',45+delta,1)],
+      end:[tplStretch('rodillas-al-pecho',45),tplStretch('nino',60)]};}}]}];
+function templateById(id){return TEMPLATES.find(t=>t.id===id)||null;}
+function templateSessionWorkout(templateId,week,letter){
+  const tpl=templateById(templateId);
+  const sess=tpl&&tpl.sessions.find(s=>s.letter===letter);
+  if(!tpl||!sess||week<1||week>4)return null;
+  const built=sess.build(week);
+  return{id:uid(),syncId:uid(),
+    name:tpl.short+' '+letter+' · '+sess.title+' · S'+week,
+    type:tpl.type,section:tpl.section,rounds:built.rounds,
+    start:built.start,segments:built.segments,end:built.end,
+    inhale:4,exhale:6,transition:0,mobilityTransitionSec:0,
+    updatedAt:Date.now(),
+    templateRef:{templateId,week,letter}};}
+function templateProgressionText(tpl,letter,week){
+  if(tpl.id==='surf'){const p=SURF_WEEKS[week-1];
+    return 'Semana '+week+': '+p.rounds+' series · descanso '+p.rest+' s';}
+  if(tpl.id==='cadera'&&letter!=='C')
+    return 'Semana '+week+': '+['1 vuelta','1 vuelta +15 s/postura',
+      '2 vueltas cortas (30 s/postura)','2 vueltas'][week-1];
+  if(tpl.id==='cadera')
+    return 'Semana '+week+': '+['Saludo a la luna 1 vuelta',
+      'Saludo a la luna 1 vuelta +15 s/postura',
+      'Saludo a la luna 2 vueltas +15 s/postura',
+      'Saludo a la luna 2 vueltas +60 s/postura'][week-1];
+  return 'Semana '+week+' de 4';}
+function templateDoneSet(id){
+  return new Set((state.templateProgress[id]||{}).done||[]);}
+function isTemplateDone(id,week,letter){
+  return templateDoneSet(id).has(week+letter);}
+function templateDoneCount(id){return templateDoneSet(id).size;}
+function markTemplateDone(ref,done=true){
+  if(!ref||!templateById(ref.templateId))return false;
+  const key=ref.week+ref.letter;
+  const set=templateDoneSet(ref.templateId);
+  const had=set.has(key);
+  if(done)set.add(key);else set.delete(key);
+  state.templateProgress[ref.templateId]={done:[...set].sort()};
+  save();
+  return done&&!had;}
+function resetTemplateProgress(id){
+  state.templateProgress[id]={done:[]};save();}
+function templateNext(id){
+  const done=templateDoneSet(id);
+  for(let week=1;week<=4;week++)for(const letter of['A','B','C'])
+    if(!done.has(week+letter))return{week,letter};
+  return null;}
+function templatesProgressSummary(){
+  const started=TEMPLATES.filter(t=>templateDoneCount(t.id)>0);
+  if(!started.length)return'sin empezar';
+  return started.map(t=>t.short+' '+templateDoneCount(t.id)+'/12').join(' · ');}
+function renderTemplates(){
+  $('#app').innerHTML=`
+   <div class="topbar"><button class="icon-btn" id="back" aria-label="Volver">‹</button>
+   <h2 style="color:var(--green)">Plantillas</h2></div>
+   <p class="subtitle">Planes por objetivo · 4 semanas · 3 sesiones/semana.
+   Cada sesión es editable como copia sin romper el plan; el progreso se guarda en este iPhone.</p>
+   ${TEMPLATES.map(t=>{
+     const done=templateDoneCount(t.id),next=templateNext(t.id);
+     return`<button class="section-card" data-template="${t.id}" style="border-color:${t.color}">
+     <canvas data-figure="${t.figure}" data-color="${t.color}"></canvas>
+     <span><span class="name" style="color:${t.color}">${esc(t.title.toUpperCase())}</span>
+     <div class="desc">${esc(t.desc)}</div>
+     <div class="count">${done}/12 sesiones · ${next?
+       'siguiente: S'+next.week+' · sesión '+next.letter:'plan completado'}</div></span>
+     <span class="chev">›</span></button>`;}).join('')}`;
+  $('#back').onclick=()=>{resetCatalogNav();view={name:'catalog'};render();};
+  document.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>{
+    const next=templateNext(b.dataset.template);
+    view={name:'template',templateId:b.dataset.template,
+      week:next?next.week:1};render();});}
+function renderTemplateDetail(){
+  const tpl=templateById(view.templateId)||TEMPLATES[0];
+  const next=templateNext(tpl.id);
+  const week=clamp(view.week||(next?next.week:1),1,4);
+  const done=templateDoneCount(tpl.id);
+  const detailLine=(label,text,color)=>
+    `<div class="tpl-line"><b style="color:${color}">${label}</b> ${esc(text)}</div>`;
+  $('#app').innerHTML=`
+   <div class="topbar"><button class="icon-btn" id="back" aria-label="Volver">‹</button>
+   <h2 style="color:${tpl.color}">${esc(tpl.name)}</h2></div>
+   <p class="subtitle">${esc(tpl.desc)} · 4 semanas · 3 sesiones/semana ·
+   totales calculados sin transiciones añadidas.</p>
+   <div class="card"><div class="kv"><span>Progreso del plan</span>
+     <b>${done} de 12 sesiones</b></div>
+     <div class="progress"><div style="width:${done/12*100}%;background:${tpl.color}"></div></div>
+     ${next?`<button class="primary" id="tpl-next" style="background:${tpl.color}">
+       EMPEZAR SIGUIENTE: S${next.week} · SESIÓN ${next.letter}</button>`
+     :`<p class="muted">Plan completado. Puedes repetirlo cuando quieras.</p>
+       <button class="secondary" id="tpl-reset">Reiniciar progreso</button>`}
+   </div>
+   <div class="week-pills">${[1,2,3,4].map(wk=>{
+     const wd=['A','B','C'].filter(l=>isTemplateDone(tpl.id,wk,l)).length;
+     return`<button class="week-pill ${wk===week?'active':''}" data-week="${wk}"
+       style="${wk===week?'background:'+tpl.color:''}">S${wk} · ${wd}/3</button>`;}).join('')}
+   </div>
+   ${tpl.sessions.map(sess=>{
+     const w=templateSessionWorkout(tpl.id,week,sess.letter);
+     const isDone=isTemplateDone(tpl.id,week,sess.letter);
+     const isNext=next&&next.week===week&&next.letter===sess.letter;
+     const principal=typeof sess.detail.principal==='function'?
+       sess.detail.principal(week):sess.detail.principal;
+     return`<div class="card tpl-session" style="border-color:${isNext?tpl.color:'var(--line)'}">
+      <div class="tpl-head"><b>${sess.letter} · ${esc(sess.title)}</b>
+        <span class="tpl-total">${fmtClock(totalDuration(w))}</span></div>
+      <div class="muted small">Semana ${week} · sesión ${sess.letter} de 3${
+        isDone?' · <span style="color:var(--green)">Hecha</span>':''}${
+        isNext?' · <span style="color:'+tpl.color+'">Siguiente</span>':''}</div>
+      ${detailLine('Inicio',sess.detail.inicio,WARMUP_COLOR)}
+      ${detailLine('Principal',principal,tpl.color)}
+      ${detailLine('Final',sess.detail.final,STRETCH_COLOR)}
+      <div class="tpl-line muted">${esc(templateProgressionText(tpl,sess.letter,week))}</div>
+      <div class="row">
+        <button class="primary tpl-btn" data-tpl-start="${sess.letter}"
+          style="background:${tpl.color}">EMPEZAR</button>
+        <button class="secondary tpl-btn" data-tpl-edit="${sess.letter}">Editar copia</button>
+        <button class="secondary tpl-btn" data-tpl-done="${sess.letter}">${
+          isDone?'Desmarcar':'Marcar hecha'}</button>
+      </div></div>`;}).join('')}
+   ${done?'<button class="secondary danger" id="tpl-reset2">Reiniciar progreso de esta plantilla</button>':''}`;
+  $('#back').onclick=()=>{view={name:'templates'};render();};
+  document.querySelectorAll('[data-week]').forEach(b=>b.onclick=()=>{
+    view.week=+b.dataset.week;renderTemplateDetail();paintFigures();});
+  const startLetter=letter=>
+    startSession(templateSessionWorkout(tpl.id,week,letter));
+  if($('#tpl-next'))$('#tpl-next').onclick=()=>{
+    view.week=next.week;startSession(
+      templateSessionWorkout(tpl.id,next.week,next.letter));};
+  document.querySelectorAll('[data-tpl-start]').forEach(b=>
+    b.onclick=()=>startLetter(b.dataset.tplStart));
+  document.querySelectorAll('[data-tpl-edit]').forEach(b=>b.onclick=()=>{
+    openEditor(templateSessionWorkout(tpl.id,week,b.dataset.tplEdit),true);
+    editor.returnView={name:'template',templateId:tpl.id,week};});
+  document.querySelectorAll('[data-tpl-done]').forEach(b=>b.onclick=()=>{
+    const letter=b.dataset.tplDone;
+    markTemplateDone({templateId:tpl.id,week,letter},
+      !isTemplateDone(tpl.id,week,letter));
+    renderTemplateDetail();paintFigures();});
+  const reset=()=>{
+    openModal(`<h3>¿Reiniciar el progreso?</h3>
+      <p class="muted">Se borran las sesiones marcadas de ${esc(tpl.name)} en este iPhone. Tus favoritos no se tocan.</p>
+      <button class="primary" id="tpl-reset-yes" style="background:var(--red);color:#fff">SÍ, REINICIAR</button>
+      <button class="secondary" data-close>Cancelar</button>`);
+    $('#tpl-reset-yes').onclick=()=>{resetTemplateProgress(tpl.id);
+      closeModal();view.week=1;renderTemplateDetail();paintFigures();
+      toast('Progreso reiniciado.');};};
+  if($('#tpl-reset'))$('#tpl-reset').onclick=reset;
+  if($('#tpl-reset2'))$('#tpl-reset2').onclick=reset;}
+
+// ---------- compartir / importar / atajo URL (v4.1) ----------
+/* Formato común entre plataformas:
+   payload = "GR41." + base64url(sin padding) de zlib(JSON) con
+   JSON = {"v":1,"workout":<favorito>,"customs":[...]}.
+   Enlace: https://jdfresno.github.io/GetReady/compartir/#<payload>
+   En la PWA también vale #importar=<payload> sobre /iphone/.
+   Archivo .getready.json: el mismo envelope JSON sin comprimir.
+   Si el navegador no tiene CompressionStream('deflate') se genera
+   "GR41U." + base64url(JSON sin comprimir): lo importan las
+   versiones que entiendan GR41U (esta sí); para máxima
+   compatibilidad con otras plataformas se ofrece el archivo.
+   Al importar: syncId/id nuevos y sufijo «(compartido)» si el
+   nombre ya existe; nunca se sobrescribe un favorito. */
+const SHARE_LINK_BASE='https://jdfresno.github.io/GetReady/compartir/#';
+const PWA_LINK_BASE='https://jdfresno.github.io/GetReady/iphone/';
+/* El JSON del sobre es el canónico de sincronización (el de
+   Model.java): bloques con e/v/tDown…/ySides y customs con figure.
+   La PWA guarda en local exercise/value/tempoDown…/figureId y al
+   importar acepta ambas formas (normalizeSegment/normalizeCustom),
+   pero al compartir debe emitir la canónica o Android leería los
+   bloques como «Descanso». Verificado cruzado Java<->iPhone en
+   getready-shared/tests/cross-check.sh. */
+function shareSegmentJson(seg){
+  const out={e:seg.exercise,v:seg.value};
+  if(seg.set){out.set=seg.set;out.setRounds=seg.setRounds;
+    out.setRhythm=seg.setRhythm;}
+  if(seg.mode)out.mode=seg.mode;
+  if(seg.mode===3){out.tDown=seg.tempoDown||0;
+    out.tHoldDown=seg.tempoHoldDown||0;out.tUp=seg.tempoUp||0;
+    out.tHoldUp=seg.tempoHoldUp||0;out.tReps=seg.tempoReps||0;
+    out.tBeep=seg.tempoBeepMs||1000;}
+  if(seg.yogaSides!==undefined&&seg.yogaSides!==-1)
+    out.ySides=seg.yogaSides;
+  if(seg.mob)out.mob=seg.mob;
+  if(seg.mSides!==undefined&&seg.mSides!==-1)out.mSides=seg.mSides;
+  if(seg.origin===1)out.origin=1;
+  if(seg.note)out.note=seg.note;
+  return out;}
+function shareEnvelope(w){
+  const workout=structuredClone(w);delete workout.templateRef;
+  const used=new Set();
+  for(const zone of['start','segments','end'])
+    for(const seg of workout[zone]||[])used.add(norm(seg.exercise));
+  if(workout.exercise)used.add(norm(workout.exercise));
+  for(const zone of['start','segments','end'])
+    if(Array.isArray(workout[zone]))
+      workout[zone]=workout[zone].map(shareSegmentJson);
+  if(typeof workout.id!=='number')workout.id=0;
+  const customs=state.custom.filter(c=>used.has(norm(c.name)))
+    .map(c=>{const out=structuredClone(c);
+      out.figure=out.figureId||out.figure||'generico';
+      delete out.figureId;
+      if(!out.syncId)out.syncId='';
+      if(!out.updatedAt)out.updatedAt=0;
+      return out;});
+  return{v:1,workout,customs};}
+function bytesToB64url(bytes){
+  let bin='';
+  for(let i=0;i<bytes.length;i+=0x8000)
+    bin+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function b64urlToBytes(text){
+  const b64=String(text).replace(/-/g,'+').replace(/_/g,'/');
+  const padded=b64+'='.repeat((4-b64.length%4)%4);
+  const bin=atob(padded),bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return bytes;}
+async function streamBytes(bytes,transform){
+  const stream=new Blob([bytes]).stream().pipeThrough(transform);
+  return new Uint8Array(await new Response(stream).arrayBuffer());}
+async function encodeSharePayload(envelope){
+  const json=new TextEncoder().encode(JSON.stringify(envelope));
+  if(typeof CompressionStream!=='undefined'){
+    try{
+      const compressed=await streamBytes(json,new CompressionStream('deflate'));
+      return'GR41.'+bytesToB64url(compressed);
+    }catch(e){/* cae a sin comprimir */}}
+  return'GR41U.'+bytesToB64url(json);}
+async function decodeSharePayload(payload){
+  const text=String(payload||'').trim();
+  let jsonBytes;
+  if(text.startsWith('GR41.')){
+    if(typeof DecompressionStream==='undefined')
+      throw new Error('Este navegador no puede descomprimir el enlace. '+
+        'Pide el archivo .getready.json.');
+    jsonBytes=await streamBytes(b64urlToBytes(text.slice(5)),
+      new DecompressionStream('deflate'));
+  }else if(text.startsWith('GR41U.')){
+    jsonBytes=b64urlToBytes(text.slice(6));
+  }else throw new Error('Ese enlace no es un entrenamiento de GetReady.');
+  const envelope=JSON.parse(new TextDecoder().decode(jsonBytes));
+  return validateShareEnvelope(envelope);}
+function validateShareEnvelope(envelope){
+  if(!envelope||typeof envelope!=='object'||envelope.v!==1||
+     !envelope.workout||typeof envelope.workout!=='object')
+    throw new Error('Ese archivo no es un entrenamiento compartido de GetReady.');
+  const w=envelope.workout;
+  for(const zone of['start','segments','end'])
+    if(w[zone]!==undefined&&!Array.isArray(w[zone]))
+      throw new Error('El entrenamiento compartido está dañado.');
+  const segCount=['start','segments','end']
+    .reduce((a,z)=>a+(Array.isArray(w[z])?w[z].length:0),0);
+  if(segCount>500)throw new Error('El entrenamiento compartido es demasiado grande.');
+  if(!Array.isArray(envelope.customs))envelope.customs=[];
+  return envelope;}
+/* Acepta enlace completo, payload suelto o envelope JSON en texto. */
+async function parseShareText(text){
+  const raw=String(text||'').trim();
+  if(!raw)throw new Error('Pega primero el enlace compartido.');
+  if(raw.startsWith('{'))return validateShareEnvelope(JSON.parse(raw));
+  const hashIdx=raw.indexOf('#');
+  let payload=hashIdx>=0?raw.slice(hashIdx+1):raw;
+  if(payload.startsWith('importar='))payload=payload.slice('importar='.length);
+  try{payload=decodeURIComponent(payload);}catch(e){}
+  return decodeSharePayload(payload);}
+function shareLinkForPayload(payload){return SHARE_LINK_BASE+payload;}
+function shortcutLinkFor(w){
+  return PWA_LINK_BASE+'#favorito='+encodeURIComponent(w.syncId||w.id);}
+function findFavoriteForShortcut(key){
+  const raw=String(key||'').trim();
+  if(!raw)return null;
+  return state.workouts.find(w=>w.syncId===raw||w.id===raw)||
+    state.workouts.find(w=>norm(w.name)===norm(raw))||null;}
+/* Prepara la copia a importar: ids nuevos, nombre con sufijo si
+   choca y customs que faltan (sin pisar los existentes). */
+function prepareImportedWorkout(envelope){
+  const normalized=normalizeState({
+    workouts:[structuredClone(envelope.workout)],
+    custom:structuredClone(envelope.customs||[])});
+  const w=normalized.workouts[0];
+  delete w.templateRef;
+  w.id=uid();w.syncId=uid();w.updatedAt=Date.now();
+  if(!w.name||!String(w.name).trim())w.name='Entrenamiento compartido';
+  const taken=new Set(state.workouts.map(x=>norm(x.name)));
+  if(taken.has(norm(w.name))){
+    let candidate=w.name+' (compartido)',n=2;
+    while(taken.has(norm(candidate)))
+      candidate=w.name+' (compartido '+(n++)+')';
+    w.name=candidate;}
+  const haveCustom=new Set(state.custom.map(c=>norm(c.name)));
+  const newCustoms=normalized.custom
+    .filter(c=>!haveCustom.has(norm(c.name)));
+  return{workout:w,newCustoms};}
+function acceptImportedCustoms(newCustoms){
+  if(!newCustoms.length)return;
+  state.custom.push(...newCustoms);catalogCache=null;}
+async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);toast(okMsg);return true;}
+  catch(e){
+    const input=$('#share-link');
+    if(input){input.focus();input.select();
+      try{document.execCommand('copy');toast(okMsg);return true;}catch(e2){}}
+    toast('No se pudo copiar. Mantén pulsado el enlace para copiarlo.');
+    return false;}}
+function downloadTextFile(filename,text){
+  const blob=new Blob([text],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download=filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+function shareFileName(w){
+  const slug=norm(w.name).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  return (slug||'entrenamiento')+'.getready.json';}
+async function openShare(w){
+  const envelope=shareEnvelope(w);
+  let payload;
+  try{payload=await encodeSharePayload(envelope);}
+  catch(e){toast('No se pudo preparar el enlace para compartir.');return;}
+  const link=shareLinkForPayload(payload);
+  const uncompressed=payload.startsWith('GR41U.');
+  const qr=qrEncode(link);
+  openModal(`<div class="close-row"><h3>Compartir</h3>
+   <button class="icon-btn small" data-close aria-label="Cerrar">✕</button></div>
+   <p class="muted" style="margin:2px 0 10px">${esc(w.name)} · ${esc(workoutSummary(w))}</p>
+   ${qr?`<canvas id="share-qr" class="share-qr" aria-label="Código QR del enlace"></canvas>
+   <p class="muted small" style="text-align:center;margin:6px 0 10px">Que lo escanee con la cámara${
+     qr.version>24?' (QR muy denso: si cuesta leerlo, usa el enlace o el archivo)':''}</p>`
+   :'<p class="muted">Este favorito es demasiado largo para un QR legible: comparte el enlace o el archivo.</p>'}
+   <div class="field"><label>Enlace (el entrenamiento viaja dentro)</label>
+   <input type="text" id="share-link" readonly value="${esc(link)}"></div>
+   <button class="primary" id="share-send" style="background:var(--green)">ENVIAR ENLACE</button>
+   <button class="secondary" id="share-copy">Copiar enlace</button>
+   <button class="secondary" id="share-file">Guardar archivo .getready.json</button>
+   <p class="muted small" style="line-height:1.5">Sin cuenta ni servidor: el entrenamiento viaja
+   dentro del enlace. Quien lo tenga puede importarlo.${uncompressed?
+   ' Este navegador no comprime, así que el enlace va sin comprimir (GR41U) y es más largo;'+
+   ' el archivo .getready.json es la opción más compatible.':''}${
+   envelope.customs.length?' Incluye '+envelope.customs.length+
+   ' ejercicio(s) propio(s) usado(s).':''}</p>`);
+  if(qr)drawQr($('#share-qr'),link);
+  $('#share-copy').onclick=()=>copyText(link,'Enlace copiado.');
+  $('#share-send').onclick=async()=>{
+    if(navigator.share){
+      try{await navigator.share({title:'GetReady · '+w.name,
+        text:'Entrenamiento de GetReady: '+w.name,url:link});return;}
+      catch(e){if(e&&e.name==='AbortError')return;}}
+    copyText(link,'Enlace copiado para pegarlo donde quieras.');};
+  $('#share-file').onclick=()=>{
+    downloadTextFile(shareFileName(w),JSON.stringify(envelope,null,2));
+    toast('Archivo guardado. Guárdalo en Archivos o envíalo.');};}
+function importPreviewHtml(prepared){
+  const w=prepared.workout,s=D.SECTIONS[w.section];
+  const zoneLine=(label,segs,color)=>segs&&segs.length?
+    `<div class="sel-group" style="color:${color}">${label}</div>
+     <div class="card" style="margin-bottom:8px">${segs.map(seg=>
+       esc(seg.exercise)+' · '+esc(segLabel(seg,w))).join('<br>')}</div>`:'';
+  return`<div class="close-row"><h3>Entrenamiento compartido</h3>
+   <button class="icon-btn small" data-close aria-label="Cerrar">✕</button></div>
+   <p class="muted" style="margin:2px 0 10px">Te han pasado este favorito. Nada se guarda hasta que elijas.</p>
+   <div class="card fav" style="border-color:${s.color}">
+     <canvas data-figure="${figureIdForName(firstExercise(w))}" data-color="${s.color}"></canvas>
+     <span class="grow"><span class="title">${esc(w.name)}</span>
+     <div class="sum" style="color:${s.color}">${esc(s.name)} · ${fmtClock(totalDuration(w))}</div>
+     <div class="sum">${esc(workoutSummary(w))}</div></span></div>
+   ${zoneLine('INICIO',w.start,WARMUP_COLOR)}
+   ${zoneLine('PRINCIPAL ×'+w.rounds,w.segments,s.color)}
+   ${zoneLine('FINAL',w.end,STRETCH_COLOR)}
+   ${prepared.newCustoms.length?`<p class="muted small">Incluye ${prepared.newCustoms.length}
+     ejercicio(s) propio(s) que se guardarán contigo: ${
+     esc(prepared.newCustoms.map(c=>c.name).join(', '))}.</p>`:''}
+   <button class="primary" id="import-save" style="background:var(--green)">GUARDAR COMO FAVORITO</button>
+   <button class="secondary" id="import-start">EMPEZAR AHORA</button>
+   <button class="secondary" data-close>Cancelar</button>
+   <p class="muted small">Si el nombre ya existe se guarda con sufijo «(compartido)»; nunca sobrescribe.</p>`;}
+function openImportPreview(envelope){
+  let prepared;
+  try{prepared=prepareImportedWorkout(validateShareEnvelope(envelope));}
+  catch(e){toast(e.message||'No se pudo leer el entrenamiento compartido.');return;}
+  openModal(importPreviewHtml(prepared));
+  paintFigures($('#modal-root'));
+  $('#import-save').onclick=()=>{
+    acceptImportedCustoms(prepared.newCustoms);
+    state.workouts.push(prepared.workout);save();closeModal();
+    view={name:'section',section:prepared.workout.section};render();
+    toast('Guardado como favorito: '+prepared.workout.name);};
+  $('#import-start').onclick=()=>{
+    acceptImportedCustoms(prepared.newCustoms);save();closeModal();
+    startSession(prepared.workout);};}
+async function importShareFile(file){
+  if(!file)return;
+  return busy(async()=>{
+    try{
+      const text=await file.text();
+      openImportPreview(await parseShareText(text));
+    }catch(e){toast(e.message||'Ese archivo no es un entrenamiento de GetReady.');}});}
+function openImportShared(){
+  openModal(`<div class="close-row"><h3>Importar compartido</h3>
+   <button class="icon-btn small" data-close aria-label="Cerrar">✕</button></div>
+   <p class="muted" style="line-height:1.5">Pega el enlace que te han pasado o elige el
+   archivo <b>.getready.json</b>. Verás una vista previa antes de guardar nada.</p>
+   <div class="field"><label>Enlace compartido</label>
+   <input type="text" id="import-link" placeholder="https://jdfresno.github.io/GetReady/compartir/#GR41.…"></div>
+   <button class="primary" id="import-link-btn" style="background:var(--green)">VER VISTA PREVIA</button>
+   <button class="secondary" id="import-file-btn">Elegir archivo .getready.json</button>
+   <input type="file" id="import-shared-file2" accept=".getready.json,application/json,.json" hidden>`);
+  $('#import-link-btn').onclick=()=>{
+    const value=$('#import-link').value;
+    busy(async()=>{
+      try{openImportPreview(await parseShareText(value));}
+      catch(e){toast(e.message||'Ese enlace no se pudo leer.');}});};
+  $('#import-file-btn').onclick=()=>$('#import-shared-file2').click();
+  $('#import-shared-file2').onchange=e=>importShareFile(e.target.files[0]);}
+function openShortcutLinks(){
+  openModal(`<div class="close-row"><h3>Atajos de iOS</h3>
+   <button class="icon-btn small" data-close aria-label="Cerrar">✕</button></div>
+   <p class="muted" style="line-height:1.5">Copia el enlace de un favorito, crea un atajo en
+   Atajos de iOS con la acción «Abrir URL» y esa dirección, y añade el atajo a la pantalla
+   de inicio. Al tocarlo, GetReady abre y empieza esa sesión directamente (el equivalente
+   al widget en iPhone).</p>
+   ${state.workouts.map(w=>`<div class="sel-item">
+     <span class="grow"><b>${esc(w.name)}</b>
+     <div class="muted small">${esc(D.SECTIONS[w.section].name)} · ${fmtClock(totalDuration(w))}</div></span>
+     <button class="secondary" style="width:auto;margin:0;padding:10px 14px"
+       data-shortcut="${esc(w.id)}">Copiar enlace</button></div>`).join('')}`);
+  document.querySelectorAll('[data-shortcut]').forEach(b=>b.onclick=()=>{
+    const w=findWorkout(b.dataset.shortcut);
+    if(w)copyText(shortcutLinkFor(w),'Enlace de atajo copiado: '+w.name);});}
+/* Hash de entrada: #importar=<payload> (o #GR41.… directo) abre la
+   vista previa; #favorito=<syncId o nombre> empieza ese favorito
+   (Atajos de iOS). Se limpia el hash para no repetir al recargar. */
+function handleLocationHash(){
+  const hash=(typeof location!=='undefined'&&location.hash)||'';
+  if(!hash||hash==='#')return;
+  let payload=hash.slice(1);
+  try{payload=decodeURIComponent(payload);}catch(e){}
+  const clear=()=>{try{history.replaceState(null,'',
+    location.pathname+location.search);}catch(e){}};
+  if(payload.startsWith('favorito=')){
+    const key=payload.slice('favorito='.length);clear();
+    const w=findFavoriteForShortcut(key);
+    if(w)startSession(structuredClone(w));
+    else toast('No encuentro el favorito «'+key+'» en este iPhone.');
+    return;}
+  if(payload.startsWith('importar='))
+    payload=payload.slice('importar='.length);
+  if(payload.startsWith('GR41.')||payload.startsWith('GR41U.')){
+    clear();
+    busy(async()=>{
+      try{openImportPreview(await decodeSharePayload(payload));}
+      catch(e){toast(e.message||'Ese enlace no se pudo leer.');}});}}
+
+// ---------- QR propio (v4.1, sin dependencias) ----------
+/* Codificador QR mínimo: modo byte, nivel de corrección M,
+   versiones 1-40, máscara elegida por las reglas de penalización
+   del estándar. Tablas de bloques/alineación de ISO/IEC 18004.
+   Devuelve {version,size,modules} con modules[y][x] booleano, o
+   null si el texto no cabe (máx. 2331 bytes en nivel M). */
+const QR_ECC_PER_BLOCK_M=[10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,
+  28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+const QR_NUM_BLOCKS_M=[1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,
+  17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+const QR_GF_EXP=new Uint8Array(512),QR_GF_LOG=new Uint8Array(256);
+{let x=1;for(let i=0;i<255;i++){QR_GF_EXP[i]=x;QR_GF_LOG[x]=i;
+  x<<=1;if(x&0x100)x^=0x11d;}
+ for(let i=255;i<512;i++)QR_GF_EXP[i]=QR_GF_EXP[i-255];}
+const qrGfMul=(a,b)=>a&&b?QR_GF_EXP[QR_GF_LOG[a]+QR_GF_LOG[b]]:0;
+function qrRsDivisor(degree){
+  const result=new Array(degree).fill(0);result[degree-1]=1;
+  let root=1;
+  for(let i=0;i<degree;i++){
+    for(let j=0;j<result.length;j++){
+      result[j]=qrGfMul(result[j],root);
+      if(j+1<result.length)result[j]^=result[j+1];}
+    root=qrGfMul(root,0x02);}
+  return result;}
+function qrRsRemainder(data,divisor){
+  const result=new Array(divisor.length).fill(0);
+  for(const b of data){
+    const factor=b^result.shift();result.push(0);
+    divisor.forEach((coef,i)=>{result[i]^=qrGfMul(coef,factor);});}
+  return result;}
+function qrRawDataModules(ver){
+  let result=(16*ver+128)*ver+64;
+  if(ver>=2){
+    const numAlign=Math.floor(ver/7)+2;
+    result-=(25*numAlign-10)*numAlign-55;
+    if(ver>=7)result-=36;}
+  return result;}
+function qrDataCodewords(ver){
+  return Math.floor(qrRawDataModules(ver)/8)-
+    QR_ECC_PER_BLOCK_M[ver-1]*QR_NUM_BLOCKS_M[ver-1];}
+function qrCapacityBytes(ver){
+  const headerBits=4+(ver<=9?8:16);
+  return Math.floor((qrDataCodewords(ver)*8-headerBits)/8);}
+function qrAlignmentPositions(ver){
+  if(ver===1)return[];
+  const num=Math.floor(ver/7)+2;
+  const step=ver===32?26:Math.floor((ver*4+num*2+1)/(2*num-2))*2;
+  const size=ver*4+17,result=new Array(num);result[0]=6;
+  for(let i=num-1,pos=size-7;i>=1;i--,pos-=step)result[i]=pos;
+  return result;}
+function qrEncode(text){
+  const bytes=[...new TextEncoder().encode(String(text))];
+  let ver=0;
+  for(let v=1;v<=40;v++)if(bytes.length<=qrCapacityBytes(v)){ver=v;break;}
+  if(!ver)return null;
+  // Flujo de bits: modo byte (0100) + longitud + datos + relleno.
+  const bits=[];
+  const push=(val,len)=>{for(let i=len-1;i>=0;i--)bits.push((val>>>i)&1);};
+  push(0x4,4);push(bytes.length,ver<=9?8:16);
+  bytes.forEach(b=>push(b,8));
+  const capacityBits=qrDataCodewords(ver)*8;
+  push(0,Math.min(4,capacityBits-bits.length));
+  push(0,(8-bits.length%8)%8);
+  for(let pad=0xec;bits.length<capacityBits;pad^=0xec^0x11)push(pad,8);
+  const dataCw=[];
+  for(let i=0;i<bits.length;i+=8){
+    let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];dataCw.push(b);}
+  // Bloques e intercalado (grupo corto primero, como el estándar).
+  const numBlocks=QR_NUM_BLOCKS_M[ver-1],eccLen=QR_ECC_PER_BLOCK_M[ver-1];
+  const rawCw=Math.floor(qrRawDataModules(ver)/8);
+  const shortLen=Math.floor(rawCw/numBlocks),longBlocks=rawCw%numBlocks;
+  const divisor=qrRsDivisor(eccLen),blocks=[];let k=0;
+  for(let i=0;i<numBlocks;i++){
+    const datLen=shortLen-eccLen+(i>=numBlocks-longBlocks?1:0);
+    const block=dataCw.slice(k,k+datLen);k+=datLen;
+    blocks.push({data:block,ecc:qrRsRemainder(block,divisor)});}
+  const finalCw=[];
+  const maxDat=Math.max(...blocks.map(b=>b.data.length));
+  for(let i=0;i<maxDat;i++)for(const b of blocks)
+    if(i<b.data.length)finalCw.push(b.data[i]);
+  for(let i=0;i<eccLen;i++)for(const b of blocks)finalCw.push(b.ecc[i]);
+  // Matriz con patrones de función; -1 = libre, 0/1 = módulo.
+  const size=ver*4+17;
+  const modules=Array.from({length:size},()=>new Array(size).fill(-1));
+  const isFunc=Array.from({length:size},()=>new Array(size).fill(false));
+  const set=(x,y,v)=>{if(x>=0&&x<size&&y>=0&&y<size){
+    modules[y][x]=v;isFunc[y][x]=true;}};
+  // Temporización.
+  for(let i=0;i<size;i++){set(i,6,i%2===0?1:0);set(6,i,i%2===0?1:0);}
+  // Buscadores con separadores.
+  const finder=(cx,cy)=>{
+    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+      const dist=Math.max(Math.abs(dx),Math.abs(dy));
+      set(cx+dx,cy+dy,dist!==2&&dist!==4?1:0);}};
+  finder(3,3);finder(size-4,3);finder(3,size-4);
+  // Alineación (sin pisar buscadores).
+  const align=qrAlignmentPositions(ver);
+  align.forEach((y,iy)=>align.forEach((x,ix)=>{
+    // Solo se saltan las tres esquinas de los buscadores; los
+    // patrones sobre la temporización (desde v7) sí se dibujan.
+    if((ix===0&&iy===0)||(ix===0&&iy===align.length-1)||
+       (ix===align.length-1&&iy===0))return;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)
+      set(x+dx,y+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1?1:0);}));
+  // Reserva de formato y módulo oscuro.
+  const reserveFormat=mask=>{
+    const data=mask; // nivel M = bits de formato 00
+    let rem=data;
+    for(let i=0;i<10;i++)rem=(rem<<1)^(((rem>>>9)&1)*0x537);
+    const fmt=((data<<10)|rem)^0x5412;
+    const bit=i=>(fmt>>>i)&1;
+    for(let i=0;i<=5;i++)set(8,i,bit(i));
+    set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));
+    for(let i=9;i<15;i++)set(14-i,8,bit(i));
+    for(let i=0;i<8;i++)set(size-1-i,8,bit(i));
+    for(let i=8;i<15;i++)set(8,size-15+i,bit(i));
+    set(8,size-8,1);};
+  reserveFormat(0);
+  // Información de versión (desde la 7).
+  if(ver>=7){
+    let rem=ver;
+    for(let i=0;i<12;i++)rem=(rem<<1)^(((rem>>>11)&1)*0x1f25);
+    const vbits=(ver<<12)|rem;
+    for(let i=0;i<18;i++){
+      const bit=(vbits>>>i)&1;
+      set(size-11+i%3,Math.floor(i/3),bit);
+      set(Math.floor(i/3),size-11+i%3,bit);}}
+  // Datos en zigzag desde la esquina inferior derecha.
+  let bitIdx=0;
+  const totalBits=finalCw.length*8;
+  for(let right=size-1;right>=1;right-=2){
+    if(right===6)right=5;
+    for(let vert=0;vert<size;vert++){
+      for(let j=0;j<2;j++){
+        const x=right-j;
+        const upward=((right+1)&2)===0;
+        const y=upward?size-1-vert:vert;
+        if(!isFunc[y][x]&&modules[y][x]===-1){
+          let bit=0;
+          if(bitIdx<totalBits)
+            bit=(finalCw[Math.floor(bitIdx/8)]>>>(7-bitIdx%8))&1;
+          modules[y][x]=bit;bitIdx++;}}}}
+  // Máscaras y penalización: se queda la de menor castigo.
+  const maskBit=(mask,x,y)=>{
+    switch(mask){
+      case 0:return (x+y)%2===0;
+      case 1:return y%2===0;
+      case 2:return x%3===0;
+      case 3:return (x+y)%3===0;
+      case 4:return (Math.floor(y/2)+Math.floor(x/3))%2===0;
+      case 5:{const p=x*y;return p%2+p%3===0;}
+      case 6:{const p=x*y;return (p%2+p%3)%2===0;}
+      default:return ((x+y)%2+(x*y)%3)%2===0;}};
+  const applyMask=mask=>{
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)
+      if(!isFunc[y][x]&&maskBit(mask,x,y))modules[y][x]^=1;
+    reserveFormat(mask);};
+  let bestMask=0,bestPenalty=Infinity;
+  for(let mask=0;mask<8;mask++){
+    applyMask(mask);
+    const penalty=qrPenalty(modules,size);
+    if(penalty<bestPenalty){bestPenalty=penalty;bestMask=mask;}
+    applyMask(mask);} // deshacer (la máscara es su propia inversa)
+  applyMask(bestMask);
+  return{version:ver,size,mask:bestMask,
+    modules:modules.map(row=>row.map(v=>v===1))};}
+function qrPenalty(m,size){
+  let penalty=0;
+  const runHistoryPenalty=hist=>{
+    // Patrón buscador 1:1:3:1:1 con zona clara de 4 (regla 3).
+    const n=hist[1];
+    const core=n>0&&hist[2]===n&&hist[3]===n*3&&hist[4]===n&&hist[5]===n;
+    return (core&&(hist[0]>=n*4&&hist[6]>=n?1:0)+
+      (core&&hist[6]>=n*4&&hist[0]>=n?1:0))*40;};
+  // Reglas 1 y 3 por filas y columnas.
+  for(let dir=0;dir<2;dir++){
+    for(let i=0;i<size;i++){
+      let runColor=0,runLen=0;
+      const hist=[0,0,0,0,0,0,0];
+      const pushHist=len=>{
+        if(hist[0]===0)len+=size; // borde: zona clara virtual
+        hist.pop();hist.unshift(len);};
+      for(let j=0;j<size;j++){
+        const color=dir===0?m[i][j]:m[j][i];
+        if(color===runColor){runLen++;
+          if(runLen===5)penalty+=3;
+          else if(runLen>5)penalty+=1;}
+        else{
+          pushHist(runLen);
+          if(runColor===0)penalty+=runHistoryPenalty(hist);
+          runColor=color;runLen=1;}}
+      // Cierre de la línea.
+      if(runColor===1){pushHist(runLen);runLen=0;}
+      pushHist(runLen+size);
+      penalty+=runHistoryPenalty(hist);}}
+  // Regla 2: bloques 2×2 del mismo color.
+  for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++)
+    if(m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])
+      penalty+=3;
+  // Regla 4: proporción de módulos oscuros.
+  let dark=0;
+  for(const row of m)for(const v of row)if(v===1)dark++;
+  const total=size*size;
+  const k=Math.ceil(Math.abs(dark*20-total*10)/total)-1;
+  penalty+=Math.max(0,k)*10;
+  return penalty;}
+function drawQr(canvas,text){
+  const qr=qrEncode(text);
+  if(!qr)return null;
+  const quiet=4,modules=qr.size+quiet*2;
+  const scale=Math.max(2,Math.floor(640/modules));
+  canvas.width=canvas.height=modules*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#000000';
+  for(let y=0;y<qr.size;y++)for(let x=0;x<qr.size;x++)
+    if(qr.modules[y][x])
+      ctx.fillRect((x+quiet)*scale,(y+quiet)*scale,scale,scale);
+  return qr;}
+
 // ---------- ajustes / datos ----------
 function renderSettings(){
   const st=state.settings;
@@ -1709,6 +2967,7 @@ function renderSettings(){
    <div class="card">
      ${[['voice','Voz en español','Anuncia ejercicio, fase y cambios. Suena tras tocar Empezar.'],
         ['beeps','Pitidos','Cuenta atrás y fases del metrónomo.'],
+        ['yogaNarration','Narración de yoga','Describe la postura por voz durante la sesión de yoga, repartida por su tiempo y con las extremidades contrarias al cambiar de lado. También se activa con el botón NARRACIÓN en la sesión.'],
         ['wake','Pantalla encendida','Mantiene la pantalla despierta durante la sesión si iOS lo permite.']]
        .map(([k,t,d])=>`<div class="switch-row"><div class="grow"><b>${t}</b><div class="desc">${d}</div></div>
          <button class="switch ${st[k]?'on':''}" data-setting="${k}" aria-label="${t}"></button></div>`).join('')}
@@ -1722,6 +2981,20 @@ function renderSettings(){
      La voz puede no bajar la música de Spotify. El GPS solo funciona con permiso y la app visible.
      Los datos viven en este iPhone; no se sincronizan solos con Android ni con el reloj,
      y en iPhone no hay sesión espejo. Exporta una copia JSON para mover tus favoritos.</p></div>
+   <div class="card"><b>Compartir e importar (v4.1)</b>
+     <p class="muted" style="line-height:1.5">Desde el menú ⋯ de un favorito, «Compartir…» crea un enlace
+     y un QR con el entrenamiento dentro (sin cuenta ni servidor) o un archivo
+     <b>.getready.json</b>. Quien tenga el enlace puede importarlo: no lo publiques si no quieres.
+     Al importar verás una vista previa y podrás guardarlo como favorito (con sufijo «(compartido)»
+     si el nombre ya existe), empezarlo o cancelar. Los ejercicios propios usados viajan incluidos.</p>
+     <button class="secondary" id="import-shared">Importar entrenamiento compartido</button></div>
+   <div class="card"><b>Atajo de iOS para un favorito</b>
+     <p class="muted" style="line-height:1.5">En iPhone la PWA no tiene widget nativo, pero un favorito
+     se puede empezar desde la pantalla de inicio con Atajos de iOS: crea un atajo con la acción
+     «Abrir URL» y la dirección <b>https://jdfresno.github.io/GetReady/iphone/#favorito=</b> seguida
+     del identificador o el nombre exacto del favorito, y añade el atajo a la pantalla de inicio.
+     Al tocarlo se abre GetReady y empieza esa sesión. Copia el enlace ya hecho de cada favorito:</p>
+     <button class="secondary" id="shortcut-links">Enlaces de atajo de mis favoritos</button></div>
    <a class="secondary" href="manual-getready-iphone.pdf" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">Manual de GetReady iPhone (PDF)</a>
    <button class="secondary" id="export">Exportar copia (JSON)</button>
    <button class="secondary" id="import">Importar copia (JSON)</button>
@@ -1733,6 +3006,8 @@ function renderSettings(){
     const k=b.dataset.setting;state.settings[k]=!state.settings[k];save();renderSettings();
     if(k==='voice'&&state.settings.voice){ensureAudio();speak('Voz activada');}
     if(k==='beeps'&&state.settings.beeps)beep(880,0.12);});
+  $('#import-shared').onclick=openImportShared;
+  $('#shortcut-links').onclick=openShortcutLinks;
   $('#export').onclick=exportData;
   $('#import').onclick=()=>$('#import-file').click();
   $('#import-file').onchange=e=>importData(e.target.files[0]);
@@ -1749,7 +3024,8 @@ function renderSettings(){
       settings:state.settings});save();closeModal();view={name:'home'};render();toast('Datos borrados; ejemplos restaurados.');};};}
 function exportData(){
   const payload={app:'GetReady',platform:'iphone-pwa',version:VERSION,exportedAt:new Date().toISOString(),
-    workouts:state.workouts,custom:state.custom,settings:state.settings};
+    workouts:state.workouts,custom:state.custom,settings:state.settings,
+    templateProgress:state.templateProgress};
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download='getready-iphone-copia.json';document.body.appendChild(a);a.click();a.remove();
@@ -1757,17 +3033,25 @@ function exportData(){
   toast('Copia exportada. Guárdala en Archivos o iCloud.');}
 async function importData(file){
   if(!file)return;
+  return busy(async()=>{
   try{const data=JSON.parse(await file.text());
+    // Un .getready.json compartido no es una copia completa: vista
+    // previa de importación, sin pisar los datos de este iPhone.
+    if(data&&data.v===1&&data.workout){openImportPreview(data);return;}
     const workouts=data.workouts||data.favorites||[];
     if(!Array.isArray(workouts))throw new Error('formato');
-    state=normalizeState({workouts,custom:data.custom||data.customExercises||[],settings:data.settings||state.settings});
+    state=normalizeState({workouts,custom:data.custom||data.customExercises||[],
+      settings:data.settings||state.settings,templateProgress:data.templateProgress});
     save();renderSettings();toast('Copia importada: '+workouts.length+' favoritos.');
-  }catch(e){toast('Ese archivo no es una copia válida de GetReady.');}}
+  }catch(e){toast('Ese archivo no es una copia válida de GetReady.');}});}
 
 // ---------- arranque ----------
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
   window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 render();
+handleLocationHash();
+if(window.addEventListener)
+  window.addEventListener('hashchange',handleLocationHash);
 // Expuesto para pruebas automáticas locales.
 window.__GETREADY_TEST__={planSteps,totalDuration,exerciseSections,selectorRank,allExercises,
   exampleWorkouts,fmtClock,VERSION,getState:()=>state,
@@ -1776,6 +3060,17 @@ window.__GETREADY_TEST__={planSteps,totalDuration,exerciseSections,selectorRank,
   mobilityGuide,warmupDef,stretchDef,MOB,POSES,
   EX_GUIDES,exerciseGuide,yogaGuide,genericGuide,resolveGuide,
   catalogEntries,catalogGroups,catalogUniqueCount,CATALOG_GROUPS,
+  catalogSubgroups,catalogIsLarge,catalogSearch,
+  CATALOG_SUBGROUPS,CATALOG_SEARCH_MAX,CATALOG_LARGE_MIN,
   isGenericName,GUIDE_I,
   getSession:()=>session,openGuide,closeModal,startSession,
+  narrationMirror,narrationPlan,narrationEstimateMs,
+  // v4.1 compartir/importar/atajo/plantillas
+  shareEnvelope,encodeSharePayload,decodeSharePayload,parseShareText,
+  shareLinkForPayload,shortcutLinkFor,findFavoriteForShortcut,
+  prepareImportedWorkout,qrEncode,qrCapacityBytes,
+  TEMPLATES,templateById,templateSessionWorkout,templateNext,
+  templateDoneCount,templatesProgressSummary,markTemplateDone,
+  isTemplateDone,resetTemplateProgress,handleLocationHash,
+  busy,busyDepth:()=>busyDepth,debounce,BUSY_SEARCH_MS,
   modalStackDepth:()=>modalStack.length};
