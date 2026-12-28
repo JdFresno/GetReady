@@ -1,7 +1,7 @@
 {
   "name": "GetReady",
   "short_name": "GetReady",
-  "description": "Cardio, circuito, metrónomo y yoga de movilidad para surf.",
+  "description": "Cardio, circuito, metrónomo y yoga, con calentamientos y estiramientos sugeridos.",
   "lang": "es",
   "start_url": "./index.html",
   "scope": "./",

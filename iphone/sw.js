@@ -1,6 +1,6 @@
-// GetReady iPhone PWA v1.0.3 — caché offline de la propia app.
-const CACHE = 'getready-iphone-v1.0.3';
-const ASSETS = ['./','./index.html','./styles.css','./data.js','./poses.js','./guides.js','./app.js',
+// GetReady iPhone PWA v4.0 — caché offline de la propia app.
+const CACHE = 'getready-iphone-v4.0-guias-catalogo-solapes';
+const ASSETS = ['./','./index.html','./styles.css','./mobility.js','./data.js','./poses.js','./guides.js','./app.js',
   './manifest.webmanifest','./icons/apple-touch-icon.png','./icons/icon-192.png',
   './icons/icon-512.png','./icons/icon-maskable-512.png'];
 self.addEventListener('install', event => {

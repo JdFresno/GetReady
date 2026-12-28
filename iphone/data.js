@@ -1,34 +1,16 @@
-// Catálogo portado de Model.java (Android móvil 2.1 / reloj 3.3).
-// kind: 0 esfuerzo, 1 recuperación, 2 piscina, 3 yoga.
+// Catálogo v4.0: BUILTIN (107) y periodos vienen generados del núcleo
+// Java en mobility.js (tools/generate_data.py); aquí quedan secciones,
+// posturas/secuencias de yoga y listas de recomendación del selector.
+// kind: 0 esfuerzo, 1 recuperación, 2 piscina, 3 yoga,
+//       4 calentamiento (naranja, INICIO), 5 estiramiento (turquesa, FINAL).
 window.GETREADY_DATA = (() => {
 const SECTIONS=[
  {id:0,name:'Cardio',color:'#2ECC71',desc:'Correr · andar · piscina',figure:'correr'},
  {id:1,name:'Circuito',color:'#F5A623',desc:'Fuerza y calistenia',figure:'flexiones'},
  {id:2,name:'Metrónomo',color:'#3498DB',desc:'Tempo lento por fases',figure:'sentadillas'},
  {id:3,name:'Yoga',color:'#9D7BFF',desc:'Movilidad y secuencias',figure:'guerrero-1'}];
-const BUILTIN=[
-['Correr','correr',0],['Andar','andar',1],['Flexiones','flexiones',0],['Dominadas','dominadas',0],
-['Abdominales','abdominales',0],['Sentadillas','sentadillas',0],['Plancha','plancha',0],['Burpees','burpees',0],
-['Lunges','lunges',0],['Escaladores','escaladores',0],['Remo con mancuerna','remo-mancuerna',0],
-['Peso muerto','peso-muerto',0],['Plancha lateral','plancha-lateral',0],['Jumping jacks','jumping-jacks',0],
-['Puente de glúteo','puente-gluteo',0],['Fondos en silla','fondos-silla',0],['Curl de bíceps','curl-biceps',0],
-['Press de hombros','press-hombros',0],['Elevación de talones','elevacion-talones',0],['Skipping','skipping',0],
-['Talones al glúteo','talones-gluteo',0],['Remo invertido','remo-invertido',0],
-['Flexiones en pica','flexiones-en-pica',0],['Fondos en paralelas','fondos-en-paralelas',0],
-['Sentadilla búlgara','sentadilla-bulgara',0],['Dead bug','dead-bug',0],['Hollow body','hollow-body',0],
-['Superman','superman',0],['Elevación de rodillas colgado','elevacion-de-rodillas-colgado',0],
-['Flexión escapular','flexion-escapular',0],['Remada boca abajo','remada-boca-abajo',0],['Remo con mochila a una mano','remo-mochila-una-mano',0],['Pop-up','pop-up',0],['Sentadilla dividida','sentadilla-dividida',0],['Peso muerto a una pierna','peso-muerto-una-pierna',0],['Caída a postura de surf','caida-postura-surf',0],['Sentadilla + puntillas','sentadilla-puntillas',0],['Remo inclinado con mochila','remo-inclinado-mochila',0],['Plancha con toques de hombro','plancha-toques-hombro',0],['Zancada atrás alterna','zancada-atras-alterna',0],['Zancada con rotación','zancada-con-rotacion',0],
-['Gato-vaca','gato-vaca',3],['Perro boca abajo','perro-boca-abajo',3],['Guerrero I','guerrero-1',3],
-['Árbol','arbol',3],['Cobra','cobra',3],['Paloma','paloma',3],['Torsión tumbado','torsion-tumbado',3],
-['Niño','nino',3],['Rotación torácica','rotacion-toracica',3],['Cadera 90/90','cadera-90-90',3],['Tobillo contra la pared','tobillo-contra-la-pared',3],['Muñecas en cuadrupedia','munecas-en-cuadrupedia',3],
-['Montaña/oración','montana-oracion',3],['Brazos arriba','brazos-arriba',3],
-['Pinza','pinza',3],['Media pinza','media-pinza',3],['Zancada baja','zancada-baja',3],
-['Plancha alta','plancha-alta',3],['Ocho apoyos','ocho-apoyos',3],['Chaturanga','chaturanga',3],
-['Perro boca arriba','perro-boca-arriba',3],['Silla','silla',3],['Inclinación lateral','inclinacion-lateral',3],
-['Diosa','diosa',3],['Estrella','estrella',3],['Triángulo','triangulo',3],['Pirámide','piramide',3],
-['Zancada lateral','zancada-lateral',3],['Guirnalda','guirnalda',3],
-['Braza','braza',2],['Crawl','crawl',2],['Mariposa','mariposa',2],['Espalda','espalda',2],
-['Descanso','descanso',1]].map(([name,figureId,kind])=>({name,figureId,kind}));
+const MOB=window.GETREADY_MOBILITY||{builtin:[],periods:{}};
+const BUILTIN=MOB.builtin;
 const YOGA_POSES=['Gato-vaca','Perro boca abajo','Guerrero I','Árbol','Cobra','Paloma','Torsión tumbado','Niño',
 'Rotación torácica','Cadera 90/90','Tobillo contra la pared','Muñecas en cuadrupedia',
 'Montaña/oración','Brazos arriba','Pinza','Media pinza','Zancada baja','Plancha alta','Ocho apoyos','Chaturanga',
@@ -74,9 +56,6 @@ const TEMPO=['flexiones','dominadas','abdominales','sentadillas','lunges','remo 
 'flexiones en pica','fondos en paralelas','sentadilla bulgara','elevacion de rodillas colgado','flexion escapular','remada boca abajo',
 'remo con mochila a una mano','sentadilla dividida','peso muerto a una pierna','sentadilla + puntillas',
 'remo inclinado con mochila','zancada con rotacion'];
-const PERIODS={'correr':750,'escaladores':1000,'jumping-jacks':900,'skipping':800,'talones-gluteo':800,
-'crawl':2400,'braza':2400,'mariposa':2400,'espalda':2400,'dead-bug':2400,'plancha':3200,'plancha-alta':3200,
-'hollow-body':3200,'descanso':3200,'generico':3200,'pop-up':2400,'caida-postura-surf':2400,
-'remada-boca-abajo':2400,'peso-muerto-una-pierna':2400,'plancha-toques-hombro':1600};
+const PERIODS=MOB.periods||{};
 return {SECTIONS,BUILTIN,YOGA_POSES,YOGA_TWO_SIDES,YOGA_SETS,setTemplates,CARDIO,CARDIO_CIRCUIT,POOL,TEMPO,PERIODS};
 })();

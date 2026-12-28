@@ -88,3 +88,27 @@ align-items:center;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .kv b{text-align:right}
 @media (max-width:380px){.section-card{min-height:92px;padding:13px}.section-card canvas{width:62px;height:62px;flex-basis:62px}
 .section-card .name{font-size:21px}.big-time{font-size:54px}.topbar h1{font-size:24px}}
+:root{--orange:#ff8a2a;--teal:#2dd4bf}
+.suggested-btn{display:block;width:100%;padding:14px;border-radius:14px;font-weight:850;
+font-size:16px;color:#111;margin:0 0 8px}
+.mobility-add{margin:0 0 8px}
+.guide-btn{font-style:italic;font-weight:800}
+.sel-item.picked{outline:2px solid var(--line)}
+.check{width:28px;height:28px;flex:0 0 28px;border:2px solid var(--line);border-radius:8px;
+display:flex;align-items:center;justify-content:center;color:#111;font-weight:900;font-size:17px}
+.picked-btn{outline:2px solid var(--amber)}
+.primary:disabled{opacity:.45}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{padding:8px 11px;border-radius:999px;background:var(--card2);border:1.5px solid var(--line);
+font-size:13.5px;font-weight:650}
+.chip.primary-muscle{background:var(--green);border-color:var(--green);color:#111}
+.chip.secondary-muscle{background:var(--amber);border-color:var(--amber);color:#111}
+/* i en todo ejercicio + catálogo */
+.sel-main{display:flex;align-items:center;gap:11px;flex:1;min-width:0;
+text-align:left;padding:0}
+.sel-main .grow{flex:1;min-width:0}
+.guide-btn{flex:0 0 auto;text-transform:none}
+.guide-text{font-size:17px;line-height:1.55;margin:10px 2px}
+.catalog-card{border-style:dashed}
+.catalog-card .name{color:var(--text)}
+#catalog-list .sel-item canvas{width:44px;height:44px;flex:0 0 44px}
